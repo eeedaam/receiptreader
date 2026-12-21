@@ -1,0 +1,26 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "receipt-splitter-api",
+  "main": "index.js",
+  "compatibility_date": "2026-12-20",
+  "observability": {
+    "enabled": true
+  },
+  "ai": {
+    "binding": "AI",
+    "remote": true
+  },
+  "vars": {
+    "ALLOWED_ORIGINS": "https://YOUR-GITHUB-USERNAME.github.io"
+  },
+  "ratelimits": [
+    {
+      "name": "RECEIPT_LIMITER",
+      "namespace_id": "202612201",
+      "simple": {
+        "limit": 8,
+        "period": 60
+      }
+    }
+  ]
+}
