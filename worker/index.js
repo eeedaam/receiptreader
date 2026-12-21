@@ -117,28 +117,54 @@ function money(value) {
 }
 
 function normalize(parsed) {
-  if (!parsed || typeof parsed !== "object" || !Array.isArray(parsed.items)) {
-    throw new Error("AI did not return a usable item list. Try again with a clearer image.");
+  // Vision models sometimes wrap the requested object or use a different
+  // common label for the line-item collection. Normalize those variations.
+  let source = parsed;
+  if (Array.isArray(source)) source = { items: source };
+  if (source && typeof source === "object" && !Array.isArray(source)) {
+    if (source.receipt && typeof source.receipt === "object") source = source.receipt;
+    else if (source.data && typeof source.data === "object" && !Array.isArray(source.data)) source = source.data;
   }
-  const items = parsed.items.filter((item) => item && String(item.name || "").trim()).slice(0, 120).map((item) => {
-    const q = Number(item.quantity);
+
+  const itemKeys = ["items", "line_items", "lineItems", "products", "purchased_items", "purchasedItems", "order_items", "entries"];
+  let rawItems = null;
+  for (const key of itemKeys) {
+    if (Array.isArray(source?.[key])) { rawItems = source[key]; break; }
+    if (source?.[key] && typeof source[key] === "object") { rawItems = Object.values(source[key]); break; }
+  }
+  if (!rawItems) {
+    const fields = source && typeof source === "object" ? Object.keys(source).slice(0, 16).join(", ") : typeof source;
+    throw new Error("AI returned structured data without a line-item list. Response fields: " + (fields || "none"));
+  }
+
+  const items = rawItems.filter((item) => item !== null && item !== undefined).slice(0, 120).map((item) => {
+    if (typeof item === "string") return { name: item.slice(0, 160), quantity: 1, unit_price: 0, total: 0 };
+    const nameValue = item.name ?? item.description ?? item.product ?? item.item ?? item.label ?? "Item";
+    const q = Number(item.quantity ?? item.qty ?? item.count ?? 1);
     const quantity = Number.isFinite(q) && q > 0 ? Math.min(q, 999) : 1;
-    const line = money(item.total) ?? money(item.unit_price) ?? 0;
-    const unit = money(item.unit_price) ?? Math.round(line / quantity * 100) / 100;
-    return { name: String(item.name).trim().slice(0, 160), quantity, unit_price: unit, total: line };
+    const line = money(item.total ?? item.line_total ?? item.lineTotal ?? item.amount ?? item.extended_price);
+    const unit = money(item.unit_price ?? item.unitPrice ?? item.price_each ?? item.priceEach)
+      ?? (line !== null ? Math.round(line / quantity * 100) / 100 : money(item.price) ?? 0);
+    return {
+      name: String(nameValue).trim().slice(0, 160) || "Item",
+      quantity,
+      unit_price: unit,
+      total: line ?? Math.round(unit * quantity * 100) / 100
+    };
   });
+
   return {
-    merchant: parsed.merchant ? String(parsed.merchant).slice(0, 160) : null,
-    date: parsed.date ? String(parsed.date).slice(0, 40) : null,
-    currency: parsed.currency ? String(parsed.currency).toUpperCase().slice(0, 8) : null,
+    merchant: source.merchant || source.store || source.business || null,
+    date: source.date || source.transaction_date || source.transactionDate || null,
+    currency: source.currency ? String(source.currency).toUpperCase().slice(0, 8) : null,
     items,
-    subtotal: money(parsed.subtotal),
-    tax: money(parsed.tax),
-    tip: money(parsed.tip),
-    fees: money(parsed.fees),
-    discounts: money(parsed.discounts),
-    total: money(parsed.total),
-    notes: Array.isArray(parsed.notes) ? parsed.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
+    subtotal: money(source.subtotal ?? source.sub_total ?? source.subTotal),
+    tax: money(source.tax ?? source.sales_tax),
+    tip: money(source.tip ?? source.gratuity),
+    fees: money(source.fees ?? source.service_charge ?? source.serviceCharge),
+    discounts: money(source.discounts ?? source.discount),
+    total: money(source.total ?? source.grand_total ?? source.grandTotal),
+    notes: Array.isArray(source.notes) ? source.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
   };
 }
 
