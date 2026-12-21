@@ -262,7 +262,18 @@ export default {
         max_tokens: 1800,
         temperature: 0.1
       });
-      const receipt = normalize(parseModelJson(modelText(result)));
+      const rawModelText = modelText(result);
+      let parsedModelOutput;
+      try {
+        parsedModelOutput = parseModelJson(rawModelText);
+      } catch (parseError) {
+        const sectionLabel = section ? `section ${section.index}/${section.total}` : "the receipt";
+        // Include a short, escaped excerpt so failures can be diagnosed from
+        // the app without exposing the full model response or server secrets.
+        const excerpt = String(rawModelText || "").replace(/\\s+/g, " ").slice(0, 700);
+        throw new Error(`AI response for ${sectionLabel} was not valid JSON. Model output begins: ${excerpt || "[empty response]"}`);
+      }
+      const receipt = normalize(parsedModelOutput);
       if (!receipt.items.length) {
         return response({ error: "No receipt line items detected. Try a closer photo with the full receipt visible." }, 422, headers);
       }
