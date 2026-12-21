@@ -147,7 +147,7 @@ The app defaults to CAD. You can change the currency in the receipt editor. The 
 
 ## Privacy and security notes
 
-- Images are resized in the browser and sent to your Cloudflare Worker over HTTPS for AI processing.
+- Receipt images are prepared in the browser, preserving their readable width. Long, narrow receipts are automatically split into overlapping sections and sent to the Worker one at a time; short images are sent as a single section. Overlap helps keep item descriptions and prices together at crop boundaries, and matching items repeated across adjacent sections are deduplicated. Images and extracted data remain in browser memory only; image sections are sent to your Cloudflare Worker over HTTPS for AI processing.
 - This project does not upload receipts to a database or object store and does not save receipt data to local storage. Refreshing or closing the page clears the in-memory receipt.
 - The image is processed by Cloudflare Workers AI. This is not on-device AI. Cloudflare's model listing marks the selected Llama Vision model as **zero data retention**, but review Cloudflare's [Workers AI data usage documentation](https://developers.cloudflare.com/workers-ai/platform/data-usage/) and the model licence before sending sensitive receipts.
 - The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. **CORS is not authentication**: a determined person can call a public Worker outside a browser. For a public app, monitor usage, keep the rate limit conservative, and consider adding Cloudflare Turnstile or an authenticated access layer.
