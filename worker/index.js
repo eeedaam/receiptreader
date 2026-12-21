@@ -23,13 +23,19 @@ Use this exact shape:
 
 Rules:
 - Extract only values visible in the receipt; never invent missing values. Use null for unknown totals.
+- Read each printed product description and its price as a single horizontal row. Match a price to the description on the SAME baseline/row, not to the nearest description above or below. Do not shift prices by one row.
+- Receipt descriptions are usually on the left and amounts in a right-aligned column. Ignore tax flags such as H beside an amount; they are not part of the price.
 - Each purchased product or service is one item. Do not treat subtotal, tax, tip, payment, card, change, or total lines as items.
-- Quantity defaults to 1 if not printed. unit_price is per unit; total is the extended item price.
+- Quantity defaults to 1 if not printed. unit_price is per unit; total is the positive extended item price BEFORE discounts.
+- IMPORTANT: A printed amount with a trailing minus sign (for example 5.00-) or a leading minus sign is a CREDIT/REFUND/DISCOUNT, never a product price. Never attach that negative amount to the next product.
+- A separate negative amount printed directly below a product, or a line such as "3 @ 3.00" followed by a 9.00- credit, is a discount for the preceding product/quantity unless the receipt clearly indicates otherwise. Add the absolute value to the top-level "discounts" total. Do not create a negative-priced product.
+- Keep discounts separate from item prices. The "discounts" field must be a positive number representing the sum of visible discounts/credits. Keep tax, tip, and fees separate too.
+- If a discount can be associated with a product, mention the association in notes (for example, "3.00 each discount applied to KS VIT C 500; total discount 9.00").
+- Do not mistake a quantity/price annotation such as "3 @ 14.99" for a separate product. Use it to determine the preceding/associated product's quantity and unit price where the receipt layout makes that association clear.
 - Use decimal currency values, not cents. Monetary values must be JSON numbers, never strings.
-- Keep tax, tip, fees, and discounts separate from item line totals.
 - Identify currency only when supported by a visible symbol/code or clear context; otherwise null.
 - Use YYYY-MM-DD for unambiguous dates; otherwise preserve the printed date text.
-- Add concise notes for blurry or ambiguous text. Do not guess a tip or tax rate.`;
+- Add concise notes for blurry, ambiguous, or uncertain product/price associations. Do not guess a tip or tax rate.`;
 
 function originAllowed(origin, env) {
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -193,22 +199,34 @@ function normalize(parsed) {
     throw new Error("AI returned structured data without a line-item list. Response fields: " + (fields || "none"));
   }
 
-  const items = rawItems.filter((item) => item !== null && item !== undefined).slice(0, 120).map((item) => {
-    if (typeof item === "string") return { name: item.slice(0, 160), quantity: 1, unit_price: 0, total: 0 };
+  let detectedDiscounts = 0;
+  const items = rawItems.filter((item) => item !== null && item !== undefined).slice(0, 120).flatMap((item) => {
+    if (typeof item === "string") return [{ name: item.slice(0, 160), quantity: 1, unit_price: 0, total: 0 }];
     const nameValue = item.name ?? item.description ?? item.product ?? item.item ?? item.label ?? "Item";
     const q = Number(item.quantity ?? item.qty ?? item.count ?? 1);
     const quantity = Number.isFinite(q) && q > 0 ? Math.min(q, 999) : 1;
-    const line = money(item.total ?? item.line_total ?? item.lineTotal ?? item.amount ?? item.extended_price);
-    const unit = money(item.unit_price ?? item.unitPrice ?? item.price_each ?? item.priceEach)
-      ?? (line !== null ? Math.round(line / quantity * 100) / 100 : money(item.price) ?? 0);
-    return {
+    const rawLine = item.total ?? item.line_total ?? item.lineTotal ?? item.amount ?? item.extended_price;
+    const line = money(rawLine);
+    const rawUnit = item.unit_price ?? item.unitPrice ?? item.price_each ?? item.priceEach;
+    const unit = money(rawUnit);
+
+    // Negative line amounts are credits, not purchased items. Preserve them
+    // in the receipt-level discount total instead of assigning them to a product.
+    if ((line !== null && line < 0) || (unit !== null && unit < 0)) {
+      const credit = Math.abs(line !== null && line < 0 ? line : unit * quantity);
+      detectedDiscounts += credit;
+      return [];
+    }
+    const safeUnit = unit ?? (line !== null ? Math.round(line / quantity * 100) / 100 : money(item.price) ?? 0);
+    return [{
       name: String(nameValue).trim().slice(0, 160) || "Item",
       quantity,
-      unit_price: unit,
-      total: line ?? Math.round(unit * quantity * 100) / 100
-    };
+      unit_price: safeUnit,
+      total: line ?? Math.round(safeUnit * quantity * 100) / 100
+    }];
   });
 
+  const sourceDiscounts = money(source.discounts ?? source.discount);
   return {
     merchant: source.merchant || source.store || source.business || null,
     date: source.date || source.transaction_date || source.transactionDate || null,
@@ -218,12 +236,11 @@ function normalize(parsed) {
     tax: money(source.tax ?? source.sales_tax),
     tip: money(source.tip ?? source.gratuity),
     fees: money(source.fees ?? source.service_charge ?? source.serviceCharge),
-    discounts: money(source.discounts ?? source.discount),
+    discounts: Math.round(((sourceDiscounts || 0) + detectedDiscounts) * 100) / 100 || null,
     total: money(source.total ?? source.grand_total ?? source.grandTotal),
     notes: Array.isArray(source.notes) ? source.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
   };
 }
-
 export default {
   async fetch(request, env) {
     const headers = cors(request, env);
