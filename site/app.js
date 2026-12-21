@@ -4,7 +4,7 @@
   const state = {
     apiUrl: localStorage.getItem("receiptSplitterApiUrl") || window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "",
     accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
-    image: null, previewUrl: null, merchant: "", date: "", currency: "CAD",
+    images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     people: ["You"], items: [], tax: 0, tip: 0, adjustment: 0,
     extractedSubtotal: null, extractedTotal: null, notes: []
   };
@@ -211,26 +211,46 @@
     state[key] = roundMoney(Math.max(key === "adjustment" ? -999999 : 0, Math.min(v, 999999)));
     renderTotals(); renderSummary();
   }
-  async function makeImageData(file) {
+  async function makeImageSections(file) {
     if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Use a JPG, PNG, or WebP image.");
     if (file.size > 10 * 1024 * 1024) throw new Error("Image must be smaller than 10 MB.");
     const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-    const context = canvas.getContext("2d", { alpha: false });
-    context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    bitmap.close?.();
-    const data = canvas.toDataURL("image/jpeg", 0.84);
-    if (data.length > 7_500_000) throw new Error("Compressed image is too large. Crop it or choose a smaller photo.");
-    return data;
+    try {
+      // Preserve receipt text: limit width, not the long dimension.
+      const scale = Math.min(1, 1600 / bitmap.width);
+      const width = Math.max(1, Math.round(bitmap.width * scale));
+      const height = Math.max(1, Math.round(bitmap.height * scale));
+      const looksLikeLongReceipt = height > 1300 && height / width > 2;
+      const sectionHeight = looksLikeLongReceipt ? 1050 : height;
+      const overlap = looksLikeLongReceipt ? 140 : 0;
+      const step = Math.max(1, sectionHeight - overlap);
+      const sections = [];
+      for (let y = 0; y < height; y += step) {
+        const cropHeight = Math.min(sectionHeight, height - y);
+        const sourceY = Math.round(y / scale);
+        const sourceHeight = Math.min(bitmap.height - sourceY, Math.round(cropHeight / scale));
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = cropHeight;
+        const context = canvas.getContext("2d", { alpha: false });
+        if (!context) throw new Error("Your browser could not prepare the receipt image.");
+        context.fillStyle = "#fff";
+        context.fillRect(0, 0, width, cropHeight);
+        context.drawImage(bitmap, 0, sourceY, bitmap.width, sourceHeight, 0, 0, width, cropHeight);
+        const data = canvas.toDataURL("image/jpeg", 0.90);
+        if (data.length > 7_500_000) throw new Error("A receipt section is still too large. Try a smaller or closer photo.");
+        sections.push(data);
+        if (y + cropHeight >= height) break;
+      }
+      return sections;
+    } finally {
+      bitmap.close?.();
+    }
   }
   async function chooseFile(file) {
     if (!file) return;
     try {
-      state.image = await makeImageData(file);
+      state.images = await makeImageSections(file);
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
       state.previewUrl = URL.createObjectURL(file);
       $("imagePreview").src = state.previewUrl;
@@ -238,11 +258,13 @@
       $("fileSize").textContent = (file.size / 1048576).toFixed(2) + " MB";
       $("imagePreviewWrap").classList.remove("hidden");
       $("scanButton").disabled = false;
-      status("Image ready. Select “Scan receipt with AI” to extract items.");
+      status(state.images.length > 1
+        ? `Image ready. It will be automatically scanned in ${state.images.length} overlapping sections.`
+        : "Image ready. Select “Scan receipt with AI” to extract items.");
     } catch (error) { toast(error.message || "Could not read the image."); }
   }
   function clearImage() {
-    state.image = null;
+    state.images = [];
     if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
     state.previewUrl = null;
     $("imagePreview").removeAttribute("src");
@@ -275,24 +297,62 @@
   async function scanReceipt() {
     const url = endpoint();
     if (!url) { openSettings(); status("Add your Cloudflare Worker URL in Settings before scanning.", "error"); return; }
-    if (!state.image) return;
+    if (!state.images.length) return;
     const button = $("scanButton");
     button.disabled = true; button.classList.add("loading");
     button.querySelector(".button-label").textContent = "Reading receipt…";
-    status("AI is reading the receipt. This may take a little while.");
+    const headers = { "Content-Type": "application/json" };
+    if (state.accessCode) headers["X-App-Password"] = state.accessCode;
     try {
-      const headers = { "Content-Type": "application/json" };
-      if (state.accessCode) headers["X-App-Password"] = state.accessCode;
-      const response = await fetch(url + "/api/receipt", { method: "POST", headers, body: JSON.stringify({ image: state.image }) });
-      const payload = await response.json().catch(() => ({}));
-      if (!response.ok) throw new Error(payload.error || "Receipt scan failed (" + response.status + ").");
-      parseReceipt(payload.receipt || payload);
-      status("Receipt scanned. Verify the extracted amounts before splitting.", "success");
+      const combined = {
+        merchant: null, date: null, currency: null, items: [],
+        subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
+      };
+      let previousSectionKeys = new Set();
+      for (let index = 0; index < state.images.length; index++) {
+        const sectionNumber = index + 1;
+        status(state.images.length > 1
+          ? `AI is reading section ${sectionNumber} of ${state.images.length}…`
+          : "AI is reading the receipt. This may take a little while.");
+        const response = await fetch(url + "/api/receipt", {
+          method: "POST", headers,
+          body: JSON.stringify({ image: state.images[index], section: { index: sectionNumber, total: state.images.length } })
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error || `Receipt section ${sectionNumber} failed (${response.status}).`);
+        const receipt = payload.receipt || payload;
+        const sectionItems = Array.isArray(receipt.items) ? receipt.items : [];
+        const currentKeys = new Set();
+        sectionItems.forEach((item) => {
+          const key = [
+            String(item.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
+            Number(item.quantity || 1).toFixed(2),
+            Number(item.unit_price ?? item.total ?? 0).toFixed(2),
+            Number(item.total ?? 0).toFixed(2)
+          ].join("|");
+          // Only deduplicate against the immediately preceding section.
+          if (index > 0 && previousSectionKeys.has(key)) return;
+          combined.items.push(item);
+          currentKeys.add(key);
+        });
+        previousSectionKeys = currentKeys;
+        ["merchant", "date", "currency", "subtotal", "tax", "tip", "fees", "discounts", "total"].forEach((field) => {
+          if (receipt[field] !== null && receipt[field] !== undefined && receipt[field] !== "") combined[field] = receipt[field];
+        });
+        if (Array.isArray(receipt.notes)) receipt.notes.forEach((note) => combined.notes.push(
+          state.images.length > 1 ? `Section ${sectionNumber}: ${String(note)}` : String(note)
+        ));
+      }
+      if (!combined.items.length) throw new Error("No receipt line items were found. Try a closer photo.");
+      parseReceipt(combined);
+      status(state.images.length > 1
+        ? `Receipt scanned across ${state.images.length} sections. Verify the extracted amounts before splitting.`
+        : "Receipt scanned. Verify the extracted amounts before splitting.", "success");
       toast("Receipt extracted. Review the items.");
     } catch (error) {
       status(error.message || "Scan failed. Check the Worker URL and try again.", "error");
     } finally {
-      button.disabled = !state.image; button.classList.remove("loading");
+      button.disabled = !state.images.length; button.classList.remove("loading");
       button.querySelector(".button-label").textContent = "Scan receipt with AI";
     }
   }
