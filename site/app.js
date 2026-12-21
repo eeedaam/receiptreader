@@ -308,13 +308,15 @@
     button.querySelector(".button-label").textContent = "Reading receipt…";
     const headers = { "Content-Type": "application/json" };
     if (state.accessCode) headers["X-App-Password"] = state.accessCode;
+    const combined = {
+      merchant: null, date: null, currency: null, items: [],
+      subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
+    };
+    const sectionAmounts = { subtotal: [], tax: [], tip: [], fees: [], discounts: [], total: [] };
+    let previousSectionCounts = new Map();
+    $("receiptEditor").style.pointerEvents = "none";
+    $("receiptEditor").setAttribute("aria-busy", "true");
     try {
-      const combined = {
-        merchant: null, date: null, currency: null, items: [],
-        subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
-      };
-      const sectionAmounts = { subtotal: [], tax: [], tip: [], fees: [], discounts: [], total: [] };
-      let previousSectionCounts = new Map();
       for (let index = 0; index < state.images.length; index++) {
         const sectionNumber = index + 1;
         status(state.images.length > 1
@@ -356,6 +358,17 @@
         if (Array.isArray(receipt.notes)) receipt.notes.forEach((note) => combined.notes.push(
           state.images.length > 1 ? `Section ${sectionNumber}: ${String(note)}` : String(note)
         ));
+
+        // Render each successful section immediately. If a later section fails,
+        // the already extracted items remain in the editable receipt.
+        Object.keys(sectionAmounts).forEach((field) => {
+          const values = sectionAmounts[field];
+          if (values.length) combined[field] = Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100;
+        });
+        parseReceipt(combined);
+        status(state.images.length > 1
+          ? `Section ${sectionNumber} of ${state.images.length} complete — ${combined.items.length} items recovered. Reading next section…`
+          : `Receipt read — ${combined.items.length} items recovered. Preparing review…`);
       }
       Object.keys(sectionAmounts).forEach((field) => {
         const values = sectionAmounts[field];
@@ -368,8 +381,20 @@
         : "Receipt scanned. Verify the extracted amounts before splitting.", "success");
       toast("Receipt extracted. Review the items.");
     } catch (error) {
-      status(error.message || "Scan failed. Check the Worker URL and try again.", "error");
+      if (combined.items.length) {
+        // Keep all successfully processed sections available for editing.
+        parseReceipt(combined);
+        const failedSection = (String(error.message || "").match(/section (\\d+)/i) || [])[1];
+        const partialMessage = failedSection
+          ? `Section ${failedSection} failed. Your ${combined.items.length} items from the earlier sections are still available to review and edit. `
+          : `Scanning stopped. Your ${combined.items.length} extracted items are still available to review and edit. `;
+        status(partialMessage + (error.message || "The remaining receipt sections could not be read."), "error");
+      } else {
+        status(error.message || "Scan failed. Check the Worker URL and try again.", "error");
+      }
     } finally {
+      $("receiptEditor").style.pointerEvents = "";
+      $("receiptEditor").removeAttribute("aria-busy");
       button.disabled = !state.images.length; button.classList.remove("loading");
       button.querySelector(".button-label").textContent = "Scan receipt with AI";
     }
