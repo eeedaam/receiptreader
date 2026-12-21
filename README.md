@@ -63,49 +63,59 @@ npx wrangler secret put APP_PASSWORD --config worker/wrangler.jsonc
 
 Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it once per browser session under the gear icon → **Connection settings**. The value is sent in a request header over HTTPS and is not saved in the site's source code. To disable this requirement, remove the secret with `npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc`.
 
-## 3. Deploy the Worker
+## 3. Deploy the Worker from Cloudflare Workers Builds
 
-Install Node.js, then from the project root:
+This repository keeps the Worker source under `worker/`, while `package.json` is at the repository root. In your Cloudflare dashboard, open **Workers & Pages → receiptreader → Settings → Build** and use:
 
-```bash
-npm install
-npx wrangler login
-npm run worker:deploy
-```
+| Setting | Value |
+|---|---|
+| Root directory | `/` |
+| Build command | Leave blank |
+| Deploy command | `npx wrangler deploy --config worker/wrangler.jsonc` |
 
-Wrangler will print the deployed Worker URL, similar to:
+Save the settings and retry the build. The explicit `--config` path is important: the Wrangler file is not in the repository root. Cloudflare's default `npx wrangler deploy` would not select this nested configuration.
 
-```text
-https://receipt-splitter-api.YOUR-SUBDOMAIN.workers.dev
-```
-
-You can verify that it is running by opening:
+The Worker name shown in the Cloudflare dashboard should be `receiptreader`. The deployed URL for this setup is:
 
 ```text
-https://YOUR-WORKER-URL/health
+https://receiptreader.hi-my-name-is-adam1.workers.dev
+```
+
+After deployment, verify that the Worker responds by opening:
+
+```text
+https://receiptreader.hi-my-name-is-adam1.workers.dev/health
 ```
 
 The expected response contains `"ok": true` and the model name.
 
+Alternatively, for local development or a manual CLI deployment, run these commands from the repository root:
+
+```bash
+npm install
+npx wrangler login
+npx wrangler deploy --config worker/wrangler.jsonc
+```
+
 For local development, run:
 
 ```bash
-npm run worker:dev
+npx wrangler dev --config worker/wrangler.jsonc
 ```
 
 **Note:** Workers AI has no local model simulator. Local Worker development still sends inference requests to Cloudflare and consumes the account's Workers AI allocation.
 
 ## 4. Connect the GitHub Pages frontend
 
-Edit `site/config.js` and replace the placeholder Worker URL:
+The frontend is already configured to call:
 
-```js
-window.RECEIPT_SPLITTER_CONFIG = {
-  apiUrl: "https://receipt-splitter-api.YOUR-SUBDOMAIN.workers.dev"
-};
+```text
+https://receiptreader.hi-my-name-is-adam1.workers.dev
 ```
 
-Commit and push the files to the `main` branch of a GitHub repository.
+The URL is set in `site/config.js`. Change it there only if you rename or replace your Cloudflare Worker.
+
+Commit and push the files to the `main` branch of the GitHub repository.
 
 In the repository settings:
 
