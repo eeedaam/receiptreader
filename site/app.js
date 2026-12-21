@@ -308,7 +308,7 @@
         merchant: null, date: null, currency: null, items: [],
         subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
       };
-      let previousSectionKeys = new Set();
+      let previousSectionCounts = new Map();
       for (let index = 0; index < state.images.length; index++) {
         const sectionNumber = index + 1;
         status(state.images.length > 1
@@ -322,7 +322,7 @@
         if (!response.ok) throw new Error(payload.error || `Receipt section ${sectionNumber} failed (${response.status}).`);
         const receipt = payload.receipt || payload;
         const sectionItems = Array.isArray(receipt.items) ? receipt.items : [];
-        const currentKeys = new Set();
+        const currentSectionCounts = new Map();
         sectionItems.forEach((item) => {
           const key = [
             String(item.name || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(),
@@ -330,12 +330,13 @@
             Number(item.unit_price ?? item.total ?? 0).toFixed(2),
             Number(item.total ?? 0).toFixed(2)
           ].join("|");
-          // Only deduplicate against the immediately preceding section.
-          if (index > 0 && previousSectionKeys.has(key)) return;
+          // Remove only the matching number of repeated rows from the adjacent overlap.
+          const occurrence = currentSectionCounts.get(key) || 0;
+          currentSectionCounts.set(key, occurrence + 1);
+          if (index > 0 && occurrence < (previousSectionCounts.get(key) || 0)) return;
           combined.items.push(item);
-          currentKeys.add(key);
         });
-        previousSectionKeys = currentKeys;
+        previousSectionCounts = currentSectionCounts;
         ["merchant", "date", "currency", "subtotal", "tax", "tip", "fees", "discounts", "total"].forEach((field) => {
           if (receipt[field] !== null && receipt[field] !== undefined && receipt[field] !== "") combined[field] = receipt[field];
         });
