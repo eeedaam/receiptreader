@@ -384,7 +384,7 @@
       if (combined.items.length) {
         // Keep all successfully processed sections available for editing.
         parseReceipt(combined);
-        const failedSection = (String(error.message || "").match(/section (\\d+)/i) || [])[1];
+        const failedSection = (String(error.message || "").match(/section (\d+)/i) || [])[1];
         const partialMessage = failedSection
           ? `Section ${failedSection} failed. Your ${combined.items.length} items from the earlier sections are still available to review and edit. `
           : `Scanning stopped. Your ${combined.items.length} extracted items are still available to review and edit. `;
