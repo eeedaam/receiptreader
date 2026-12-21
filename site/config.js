@@ -1,7 +1,7 @@
 /*
- * Set this to your deployed Cloudflare Worker URL.
- * Example: https://receipt-splitter-api.YOUR-SUBDOMAIN.workers.dev
+ * Connected to the receiptreader Worker in Cloudflare.
+ * Change this only if you rename or replace the Worker.
  */
 window.RECEIPT_SPLITTER_CONFIG = {
-  apiUrl: "https://YOUR-WORKER-NAME.YOUR-SUBDOMAIN.workers.dev"
+  apiUrl: "https://receiptreader.hi-my-name-is-adam1.workers.dev"
 };
