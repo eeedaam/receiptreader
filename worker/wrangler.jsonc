@@ -11,7 +11,7 @@
     "remote": true
   },
   "vars": {
-    "ALLOWED_ORIGINS": "https://YOUR-GITHUB-USERNAME.github.io"
+    "ALLOWED_ORIGINS": "https://eeedaam.github.io"
   },
   "ratelimits": [
     {
