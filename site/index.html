@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f1">
+  <meta name="description" content="Scan a receipt, assign items to people, and calculate what everyone owes.">
+  <title>Receipt Splitter</title>
+  <link rel="stylesheet" href="./styles.css">
+  <script src="./config.js"></script>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#top" aria-label="Receipt Splitter home">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none"><path d="M8 4.5h16v22l-4-2.6-4 2.6-4-2.6-4 2.6v-22Z" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/><path d="M12 11h8M12 16h8M12 21h4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+        </span>
+        <span>receipt<span class="brand-light">splitter</span></span>
+      </a>
+      <div class="topbar-right">
+        <span class="privacy-note"><span class="privacy-dot"></span> No receipt storage</span>
+        <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.7"/><path d="m19.4 13.9 1.1.8-1.1 1.9-1.3-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.4h-2.2l-.3-1.4a7.8 7.8 0 0 1-1.7 0l-.3 1.4H9.7l-.2-1.4a7.8 7.8 0 0 1-1.5-.9l-1.3.5-1.1-1.9 1.1-.8a7.4 7.4 0 0 1-.1-1.9l-1.2-.8 1.1-1.9 1.3.5a7.8 7.8 0 0 1 1.5-.9l.2-1.4h2.2l.3 1.4a7.8 7.8 0 0 1 1.7 0l.3-1.4h2.2l.2 1.4a7.8 7.8 0 0 1 1.5.9l1.3-.5 1.1 1.9-1.1.8a7.4 7.4 0 0 1 .1 1.9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" transform="translate(-1.2 -1)"/></svg>
+        </button>
+      </div>
+    </header>
+
+    <main id="top">
+      <section class="intro">
+        <div class="eyebrow"><span class="eyebrow-line"></span> THE EASY WAY TO SETTLE UP</div>
+        <h1>Split the receipt.<br><span>Not the friendship.</span></h1>
+        <p class="intro-copy">Upload a receipt, let AI read the items, then choose who had what. Everyone's share is worked out for you.</p>
+      </section>
+
+      <section class="workspace" aria-label="Receipt splitting workspace">
+        <aside class="upload-panel panel">
+          <div class="panel-heading">
+            <div>
+              <div class="step-label">STEP 01</div>
+              <h2>Upload receipt</h2>
+            </div>
+            <span class="step-number">01</span>
+          </div>
+
+          <div class="dropzone" id="dropzone" role="button" tabindex="0" aria-label="Choose a receipt image">
+            <div class="upload-icon">
+              <svg viewBox="0 0 32 32" fill="none"><path d="M16 21V6m0 0-5 5m5-5 5 5M6 20.5v4A2.5 2.5 0 0 0 8.5 27h15a2.5 2.5 0 0 0 2.5-2.5v-4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Drop your receipt here</h3>
+            <p>or <span class="browse-link">browse files</span></p>
+            <span class="file-types">JPG, PNG or WEBP · max 10 MB</span>
+            <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+            <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+          </div>
+          <div class="upload-actions">
+            <button class="secondary-button" id="cameraButton" type="button">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.6"/></svg>
+              Take photo
+            </button>
+            <button class="secondary-button" id="chooseButton" type="button">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M5 5h14v14H5zM8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              Choose file
+            </button>
+          </div>
+
+          <div class="image-preview-wrap hidden" id="imagePreviewWrap">
+            <div class="preview-topline"><span>SELECTED IMAGE</span><button class="text-button" id="removeImageButton" type="button">Remove</button></div>
+            <img id="imagePreview" alt="Selected receipt preview">
+            <div class="file-meta"><span id="fileName"></span><span id="fileSize"></span></div>
+          </div>
+
+          <button class="primary-button scan-button" id="scanButton" type="button" disabled>
+            <span class="button-label">Scan receipt with AI</span>
+            <svg viewBox="0 0 24 24" fill="none"><path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+          <div class="scan-status" id="scanStatus" role="status" aria-live="polite">Your image is sent to Cloudflare AI for processing. It is not saved by this app.</div>
+          <div class="manual-entry"><span>Rather enter it yourself?</span><button class="text-button" id="manualEntryButton" type="button">Start with a blank receipt</button></div>
+        </aside>
+
+        <section class="results-panel panel">
+          <div class="panel-heading results-heading">
+            <div>
+              <div class="step-label">STEP 02</div>
+              <h2>Review items</h2>
+            </div>
+            <span class="step-number">02</span>
+          </div>
+          <div id="emptyState" class="empty-state">
+            <div class="empty-illustration">
+              <svg viewBox="0 0 100 100" fill="none"><rect x="25" y="14" width="50" height="70" rx="6" stroke="currentColor" stroke-width="1.5" stroke-dasharray="3 3"/><path d="M37 35h26M37 45h26M37 55h16" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="68" cy="71" r="15" fill="#dce8df" stroke="#688575" stroke-width="1.5"/><path d="m62 71 4 4 8-9" stroke="#426c55" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </div>
+            <h3>Your items will appear here</h3>
+            <p>Upload a receipt to extract the line items, or start with a blank receipt.</p>
+          </div>
+          <div id="receiptEditor" class="hidden">
+            <div class="receipt-meta-row">
+              <div class="merchant-wrap"><label for="merchantInput">MERCHANT</label><input id="merchantInput" class="merchant-input" placeholder="Store or restaurant name"></div>
+              <div class="date-wrap"><label for="dateInput">DATE</label><input id="dateInput" class="date-input" placeholder="YYYY-MM-DD"></div>
+            </div>
+            <div class="items-header"><span>ITEM</span><span>QTY</span><span>PRICE</span><span></span></div>
+            <div id="itemsList" class="items-list"></div>
+            <button id="addItemButton" class="add-item-button" type="button"><span>＋</span> Add item</button>
+            <div class="receipt-totals">
+              <div class="total-line"><span>Items subtotal</span><strong id="itemsSubtotal">$0.00</strong></div>
+              <div class="total-line editable-total"><label for="currencySelect">Currency</label><select id="currencySelect" class="currency-select"><option value="CAD">CAD</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="GBP">GBP</option><option value="AUD">AUD</option></select></div>
+              <div class="total-line editable-total"><label for="taxInput">Tax</label><div class="money-input"><span id="currencySymbol">$</span><input id="taxInput" type="number" min="0" step="0.01" value="0.00" inputmode="decimal"></div></div>
+              <div class="total-line editable-total"><label for="tipInput">Tip</label><div class="money-input"><span id="currencySymbolTip">$</span><input id="tipInput" type="number" min="0" step="0.01" value="0.00" inputmode="decimal"></div></div>
+              <div class="total-line editable-total"><label for="adjustmentInput">Fees / discounts</label><div class="money-input"><span id="currencySymbolAdj">$</span><input id="adjustmentInput" type="number" step="0.01" value="0.00" inputmode="decimal"></div></div>
+              <div class="total-line grand-total"><span>Receipt total</span><strong id="grandTotal">$0.00</strong></div>
+            </div>
+            <div id="receiptNote" class="receipt-note hidden"></div>
+          </div>
+        </section>
+      </section>
+
+      <section id="peopleSection" class="people-section panel hidden">
+        <div class="panel-heading people-heading">
+          <div><div class="step-label">STEP 03</div><h2>Who's splitting?</h2></div>
+          <span class="step-number">03</span>
+        </div>
+        <p class="section-subtitle">Add everyone at the table. Then assign each item to the people who shared it.</p>
+        <div class="people-input-row"><input id="personInput" type="text" maxlength="32" placeholder="Add a person's name" aria-label="Person's name"><button class="secondary-button add-person-button" id="addPersonButton" type="button">＋ Add person</button></div>
+        <div id="peopleList" class="people-list"></div>
+        <div class="assignment-hint"><span class="hint-icon">↳</span> Tap a person's name under an item to include or remove them from that item's split.</div>
+      </section>
+
+      <section id="summarySection" class="summary-section hidden">
+        <div class="summary-topline"><div><div class="step-label">STEP 04</div><h2>Everyone's share</h2></div><span class="calculated-pill"><span></span> CALCULATED</span></div>
+        <div id="unassignedWarning" class="warning-banner hidden"></div>
+        <div id="summaryCards" class="summary-cards"></div>
+        <div class="summary-footer"><div><strong id="splitTotalLabel">$0.00</strong><span>Total assigned</span></div><button class="primary-button copy-button" id="copyButton" type="button"><svg viewBox="0 0 24 24" fill="none"><rect x="8" y="8" width="11" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.7"/></svg> Copy breakdown</button></div>
+      </section>
+
+      <footer class="footer"><span>Made for the moments when the bill arrives.</span><span>Receipt Splitter · No accounts · No saved receipts</span></footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="settings-modal">
+      <div class="modal-heading"><div><div class="step-label">CONFIGURATION</div><h2 id="settingsTitle">Connection settings</h2></div><button id="closeSettingsButton" class="icon-button" type="button" aria-label="Close settings">×</button></div>
+      <label for="apiUrlInput">Cloudflare Worker URL</label>
+      <input id="apiUrlInput" type="url" placeholder="https://your-worker.workers.dev">
+      <label for="accessCodeInput" class="access-code-label">Shared access code <span>(optional)</span></label>
+      <input id="accessCodeInput" type="password" autocomplete="current-password" placeholder="Only needed if the Worker owner enabled it">
+      <p>The Worker URL is saved in this browser. The access code, when used, is kept only for this browser session.</p>
+      <div class="modal-actions"><button class="secondary-button" id="cancelSettingsButton" type="button">Cancel</button><button class="primary-button" id="saveSettingsButton" type="button">Save settings</button></div>
+    </div>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>
