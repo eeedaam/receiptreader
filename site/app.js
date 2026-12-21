@@ -220,13 +220,19 @@
       const scale = Math.min(1, 1600 / bitmap.width);
       const width = Math.max(1, Math.round(bitmap.width * scale));
       const height = Math.max(1, Math.round(bitmap.height * scale));
-      const looksLikeLongReceipt = height > 1300 && height / width > 2;
-      const sectionHeight = looksLikeLongReceipt ? 1050 : height;
-      const overlap = looksLikeLongReceipt ? 140 : 0;
-      const step = Math.max(1, sectionHeight - overlap);
+      const looksLikeLongReceipt = height > 900 && height / width > 2;
+      // Split long receipts into four quarters. Each crop extends 50 px
+      // into the neighboring quarter so a printed row near a boundary
+      // remains intact in at least one image.
       const sections = [];
-      for (let y = 0; y < height; y += step) {
-        const cropHeight = Math.min(sectionHeight, height - y);
+      const sectionCount = looksLikeLongReceipt ? 4 : 1;
+      const overlap = looksLikeLongReceipt ? 100 : 0;
+      for (let index = 0; index < sectionCount; index++) {
+        const coreStart = Math.floor(index * height / sectionCount);
+        const coreEnd = Math.floor((index + 1) * height / sectionCount);
+        const y = Math.max(0, coreStart - Math.floor(overlap / 2));
+        const end = Math.min(height, coreEnd + Math.floor(overlap / 2));
+        const cropHeight = Math.max(1, end - y);
         const sourceY = Math.round(y / scale);
         const sourceHeight = Math.min(bitmap.height - sourceY, Math.round(cropHeight / scale));
         const canvas = document.createElement("canvas");
@@ -237,10 +243,9 @@
         context.fillStyle = "#fff";
         context.fillRect(0, 0, width, cropHeight);
         context.drawImage(bitmap, 0, sourceY, bitmap.width, sourceHeight, 0, 0, width, cropHeight);
-        const data = canvas.toDataURL("image/jpeg", 0.90);
+        const data = canvas.toDataURL("image/jpeg", 0.92);
         if (data.length > 7_500_000) throw new Error("A receipt section is still too large. Try a smaller or closer photo.");
         sections.push(data);
-        if (y + cropHeight >= height) break;
       }
       return sections;
     } finally {
