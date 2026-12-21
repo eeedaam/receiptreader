@@ -1,6 +1,6 @@
 {
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
-  "name": "receipt-splitter-api",
+  "name": "receiptreader",
   "main": "index.js",
   "compatibility_date": "2026-12-20",
   "observability": {
