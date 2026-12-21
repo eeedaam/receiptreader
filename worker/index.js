@@ -93,9 +93,38 @@ async function readLimited(request) {
 
 function modelText(result) {
   if (typeof result === "string") return result;
-  if (typeof result?.response === "string") return result.response;
-  if (typeof result?.result === "string") return result.result;
-  if (typeof result?.output === "string") return result.output;
+  if (!result || typeof result !== "object") return String(result ?? "");
+
+  // Workers AI can return either its native { response: "..." } shape
+  // or an OpenAI-compatible chat-completion wrapper.
+  if (typeof result.response === "string") return result.response;
+  if (typeof result.result === "string") return result.result;
+  if (typeof result.output === "string") return result.output;
+
+  const choice = Array.isArray(result.choices) ? result.choices[0] : null;
+  const message = choice?.message;
+  if (typeof message?.content === "string") return message.content;
+  if (Array.isArray(message?.content)) {
+    const text = message.content
+      .filter((part) => typeof part?.text === "string")
+      .map((part) => part.text)
+      .join("\n");
+    if (text) return text;
+  }
+  if (typeof choice?.text === "string") return choice.text;
+
+  // Some compatible responses place JSON in a function/tool call.
+  const calls = message?.tool_calls ?? result.tool_calls;
+  if (Array.isArray(calls)) {
+    for (const call of calls) {
+      const args = call?.function?.arguments ?? call?.arguments;
+      if (typeof args === "string") return args;
+      if (args && typeof args === "object") return JSON.stringify(args);
+    }
+  }
+
+  if (result.response && typeof result.response === "object") return modelText(result.response);
+  if (result.result && typeof result.result === "object") return modelText(result.result);
   return JSON.stringify(result);
 }
 
