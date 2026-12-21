@@ -308,6 +308,7 @@
         merchant: null, date: null, currency: null, items: [],
         subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
       };
+      const sectionAmounts = { subtotal: [], tax: [], tip: [], fees: [], discounts: [], total: [] };
       let previousSectionCounts = new Map();
       for (let index = 0; index < state.images.length; index++) {
         const sectionNumber = index + 1;
@@ -337,13 +338,24 @@
           combined.items.push(item);
         });
         previousSectionCounts = currentSectionCounts;
-        ["merchant", "date", "currency", "subtotal", "tax", "tip", "fees", "discounts", "total"].forEach((field) => {
-          if (receipt[field] !== null && receipt[field] !== undefined && receipt[field] !== "") combined[field] = receipt[field];
+        ["merchant", "date", "currency"].forEach((field) => {
+          if (receipt[field] !== null && receipt[field] !== undefined && receipt[field] !== "") combined[field] ||= receipt[field];
+        });
+        Object.keys(sectionAmounts).forEach((field) => {
+          const amount = Number(receipt[field]);
+          if (receipt[field] === null || receipt[field] === undefined || receipt[field] === "" || !Number.isFinite(amount)) return;
+          const values = sectionAmounts[field];
+          // The same printed amount may appear in both images at an overlap.
+          if (!values.length || values[values.length - 1] !== amount) values.push(amount);
         });
         if (Array.isArray(receipt.notes)) receipt.notes.forEach((note) => combined.notes.push(
           state.images.length > 1 ? `Section ${sectionNumber}: ${String(note)}` : String(note)
         ));
       }
+      Object.keys(sectionAmounts).forEach((field) => {
+        const values = sectionAmounts[field];
+        if (values.length) combined[field] = Math.round(values.reduce((sum, value) => sum + value, 0) * 100) / 100;
+      });
       if (!combined.items.length) throw new Error("No receipt line items were found. Try a closer photo.");
       parseReceipt(combined);
       status(state.images.length > 1
