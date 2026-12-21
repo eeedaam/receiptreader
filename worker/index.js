@@ -129,7 +129,8 @@ function modelText(result) {
 }
 
 function parseModelJson(value) {
-  const cleaned = String(value || "").replace(/```(?:json)?/gi, "").trim();
+  const fence = new RegExp(String.fromCharCode(96).repeat(3) + "(?:json)?", "gi");
+  const cleaned = String(value || "").replace(fence, "").trim();
   try { return JSON.parse(cleaned); } catch (_) {}
   const first = cleaned.indexOf("{");
   const last = cleaned.lastIndexOf("}");
@@ -137,19 +138,19 @@ function parseModelJson(value) {
     try { return JSON.parse(cleaned.slice(first, last + 1)); } catch (_) {}
   }
 
-  // Llama Vision occasionally ignores the JSON-only instruction and returns
+  // Llama Vision sometimes ignores the JSON-only instruction and returns
   // a readable Markdown item list. Recover those line items instead of
   // discarding a successful visual extraction.
   const items = [];
-  const lines = cleaned.split(/\\r?\\n/);
+  const lines = cleaned.split(/\r?\n/);
   for (const line of lines) {
-    const match = line.match(/^\\s*[*\\-•]\\s+(?:\\*\\*)?(.+?)(?:\\*\\*)?\\s*:\\s*(?:(\\d+(?:\\.\\d+)?)\\s*(?:units?|pcs?|pieces?|x)\\s*,?\\s*)?.*?([$€£]\\s?[\\d,]+\\.\\d{2})\\s*$/i);
+    const match = line.match(/^\s*[*\-•]\s+(?:\*\*)?(.+?)(?:\*\*)?\s*:\s*(?:(\d+(?:\.\d+)?)\s*(?:units?|pcs?|pieces?|x)\s*,?\s*)?.*?([$€£]\s?[\d,]+\.\d{2})\s*$/i);
     if (!match) continue;
     const quantity = Math.max(1, Number(match[2] || 1));
-    const total = Number(match[3].replace(/[^\\d.]/g, ""));
+    const total = Number(match[3].replace(/[^\d.]/g, ""));
     if (!Number.isFinite(total)) continue;
     items.push({
-      name: match[1].replace(/^\\*+|\\*+$/g, "").trim(),
+      name: match[1].replace(/^\*+|\*+$/g, "").trim(),
       quantity,
       unit_price: Math.round(total / quantity * 100) / 100,
       total: Math.round(total * 100) / 100
@@ -165,7 +166,6 @@ function parseModelJson(value) {
   }
   throw new Error("AI returned unreadable receipt data. Try a clearer, straighter photo.");
 }
-
 function money(value) {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
