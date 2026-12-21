@@ -236,7 +236,7 @@ function normalize(parsed) {
     tax: money(source.tax ?? source.sales_tax),
     tip: money(source.tip ?? source.gratuity),
     fees: money(source.fees ?? source.service_charge ?? source.serviceCharge),
-    discounts: Math.round(((sourceDiscounts || 0) + detectedDiscounts) * 100) / 100 || null,
+    discounts: Math.round(Math.max(sourceDiscounts || 0, detectedDiscounts) * 100) / 100 || null,
     total: money(source.total ?? source.grand_total ?? source.grandTotal),
     notes: Array.isArray(source.notes) ? source.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
   };
