@@ -246,10 +246,17 @@ export default {
       }
       if (!env.AI) return response({ error: "Workers AI binding is missing. Check worker configuration." }, 503, headers);
 
+      const section = body?.section && Number.isInteger(body.section.index) &&
+        Number.isInteger(body.section.total) && body.section.index >= 1 &&
+        body.section.total >= body.section.index && body.section.total <= 20
+        ? body.section : null;
+      const sectionGuidance = section
+        ? `\n\nIMPORTANT: This is image section ${section.index} of ${section.total} from one longer receipt. Extract only the purchased line items visible in this section. Do not invent or repeat items from other sections. Report subtotal, tax, tip, fees, discounts, or total only if the corresponding clearly labeled amount is actually visible in this section; otherwise use null. The application combines the sections.`
+        : "";
       const result = await env.AI.run(MODEL, {
         messages: [
-          { role: "system", content: INSTRUCTIONS },
-          { role: "user", content: "Extract the receipt contents using the required JSON structure. Return JSON only." }
+          { role: "system", content: INSTRUCTIONS + sectionGuidance },
+          { role: "user", content: "Extract the visible receipt contents using the required JSON structure. Return JSON only." }
         ],
         image,
         max_tokens: 1800,
