@@ -2,7 +2,7 @@ const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 7_500_000;
 
-const INSTRUCTIONS = `Read the receipt image and return ONLY valid JSON. Do not use markdown or explanatory prose.
+const INSTRUCTIONS = `Read the receipt image and return ONLY one valid JSON object. Do not write a heading, introduction, explanation, Markdown, bullet list, or code fence. Your entire response must begin with { and end with }. If some fields are unknown, use null or an empty array; never switch to prose.
 
 Use this exact shape:
 {
@@ -129,12 +129,39 @@ function modelText(result) {
 }
 
 function parseModelJson(value) {
-  const cleaned = value.replace(/```(?:json)?/gi, "").trim();
+  const cleaned = String(value || "").replace(/```(?:json)?/gi, "").trim();
   try { return JSON.parse(cleaned); } catch (_) {}
   const first = cleaned.indexOf("{");
   const last = cleaned.lastIndexOf("}");
   if (first >= 0 && last > first) {
     try { return JSON.parse(cleaned.slice(first, last + 1)); } catch (_) {}
+  }
+
+  // Llama Vision occasionally ignores the JSON-only instruction and returns
+  // a readable Markdown item list. Recover those line items instead of
+  // discarding a successful visual extraction.
+  const items = [];
+  const lines = cleaned.split(/\\r?\\n/);
+  for (const line of lines) {
+    const match = line.match(/^\\s*[*\\-•]\\s+(?:\\*\\*)?(.+?)(?:\\*\\*)?\\s*:\\s*(?:(\\d+(?:\\.\\d+)?)\\s*(?:units?|pcs?|pieces?|x)\\s*,?\\s*)?.*?([$€£]\\s?[\\d,]+\\.\\d{2})\\s*$/i);
+    if (!match) continue;
+    const quantity = Math.max(1, Number(match[2] || 1));
+    const total = Number(match[3].replace(/[^\\d.]/g, ""));
+    if (!Number.isFinite(total)) continue;
+    items.push({
+      name: match[1].replace(/^\\*+|\\*+$/g, "").trim(),
+      quantity,
+      unit_price: Math.round(total / quantity * 100) / 100,
+      total: Math.round(total * 100) / 100
+    });
+  }
+  if (items.length) {
+    return {
+      merchant: null, date: null, currency: null, items,
+      subtotal: null, tax: null, tip: null, fees: null,
+      discounts: null, total: null,
+      notes: ["AI returned a Markdown item list; line items were recovered, but receipt totals were not reliably structured."]
+    };
   }
   throw new Error("AI returned unreadable receipt data. Try a clearer, straighter photo.");
 }
@@ -259,7 +286,7 @@ export default {
           { role: "user", content: "Extract the visible receipt contents using the required JSON structure. Return JSON only." }
         ],
         image,
-        max_tokens: 1800,
+        max_tokens: 2600,
         temperature: 0.1
       });
       const rawModelText = modelText(result);
