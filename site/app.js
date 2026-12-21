@@ -1,0 +1,375 @@
+(() => {
+  "use strict";
+  const $ = (id) => document.getElementById(id);
+  const state = {
+    apiUrl: localStorage.getItem("receiptSplitterApiUrl") || window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "",
+    accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
+    image: null, previewUrl: null, merchant: "", date: "", currency: "CAD",
+    people: ["You"], items: [], tax: 0, tip: 0, adjustment: 0,
+    extractedSubtotal: null, extractedTotal: null, notes: []
+  };
+  const supportedCurrencies = ["CAD", "USD", "EUR", "GBP", "AUD"];
+  const roundMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
+  const toCents = (n) => Math.round(roundMoney(n) * 100);
+  const itemTotal = (item) => roundMoney(item.quantity * item.unitPrice);
+  const subtotal = () => roundMoney(state.items.reduce((sum, item) => sum + itemTotal(item), 0));
+  const total = () => roundMoney(subtotal() + state.tax + state.tip + state.adjustment);
+  const money = (n) => new Intl.NumberFormat(undefined, { style: "currency", currency: state.currency }).format(roundMoney(n));
+  const symbol = () => new Intl.NumberFormat(undefined, { style: "currency", currency: state.currency }).formatToParts(0).find((p) => p.type === "currency")?.value || "$";
+  const newId = () => Math.random().toString(36).slice(2);
+  let toastTimer;
+
+  function toast(message) {
+    $("toast").textContent = message;
+    $("toast").classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => $("toast").classList.remove("show"), 2600);
+  }
+  function status(message, kind = "") {
+    $("scanStatus").textContent = message;
+    $("scanStatus").className = ("scan-status " + kind).trim();
+  }
+  function endpoint() {
+    try {
+      const url = new URL(state.apiUrl);
+      return /^https?:$/.test(url.protocol) ? url.href.replace(/\/$/, "") : "";
+    } catch (_) { return ""; }
+  }
+  function setCurrency(value) {
+    state.currency = supportedCurrencies.includes(value) ? value : "CAD";
+    $("currencySelect").value = state.currency;
+    ["currencySymbol", "currencySymbolTip", "currencySymbolAdj"].forEach((id) => $(id).textContent = symbol());
+  }
+  function addItem(data = {}) {
+    state.items.push({
+      id: newId(),
+      name: String(data.name || "New item").slice(0, 160),
+      quantity: Math.max(0.01, Number(data.quantity) || 1),
+      unitPrice: Math.max(0, roundMoney(data.unitPrice)),
+      assignees: Array.isArray(data.assignees) ? data.assignees.filter((p) => state.people.includes(p)) : [state.people[0]]
+    });
+  }
+  function showEditor() {
+    $("emptyState").classList.add("hidden");
+    $("receiptEditor").classList.remove("hidden");
+    $("peopleSection").classList.remove("hidden");
+    $("summarySection").classList.remove("hidden");
+    renderAll();
+  }
+  function resetReceipt() {
+    state.merchant = ""; state.date = ""; state.items = [];
+    state.tax = 0; state.tip = 0; state.adjustment = 0;
+    state.extractedSubtotal = null; state.extractedTotal = null; state.notes = [];
+    setCurrency("CAD");
+  }
+  function node(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+  }
+  function renderPeople() {
+    const list = $("peopleList");
+    list.replaceChildren();
+    state.people.forEach((person) => {
+      const pill = node("span", "person-pill");
+      pill.append(node("span", "", person));
+      const remove = node("button", "", "×");
+      remove.type = "button";
+      remove.setAttribute("aria-label", "Remove " + person);
+      remove.addEventListener("click", () => {
+        if (state.people.length <= 1) return toast("Keep at least one person in the split.");
+        state.people = state.people.filter((p) => p !== person);
+        state.items.forEach((item) => item.assignees = item.assignees.filter((p) => p !== person));
+        renderAll();
+      });
+      pill.append(remove);
+      list.append(pill);
+    });
+  }
+  function renderItems() {
+    const list = $("itemsList");
+    list.replaceChildren();
+    state.items.forEach((item) => {
+      const row = node("div", "item-row");
+      const main = node("div", "item-main");
+      const name = node("input", "item-name");
+      name.value = item.name;
+      name.maxLength = 160;
+      name.setAttribute("aria-label", "Item name");
+      name.addEventListener("change", () => { item.name = name.value.trim() || "Unnamed item"; renderSummary(); });
+      const chips = node("div", "assignments");
+      state.people.forEach((person) => {
+        const chip = node("button", "assignee-chip" + (item.assignees.includes(person) ? " selected" : ""), person);
+        chip.type = "button";
+        chip.setAttribute("aria-pressed", String(item.assignees.includes(person)));
+        chip.addEventListener("click", () => {
+          item.assignees = item.assignees.includes(person)
+            ? item.assignees.filter((p) => p !== person) : [...item.assignees, person];
+          renderItems(); renderSummary();
+        });
+        chips.append(chip);
+      });
+      main.append(name, chips, node("div", "assign-hint", item.assignees.length ? "Shared by selected people" : "Not assigned yet"));
+      const qty = node("input", "item-qty");
+      qty.type = "number"; qty.min = "0.01"; qty.step = "0.01"; qty.value = String(item.quantity);
+      qty.setAttribute("aria-label", "Quantity");
+      qty.addEventListener("change", () => {
+        const v = Number(qty.value);
+        if (!Number.isFinite(v) || v <= 0) { qty.value = item.quantity; return; }
+        item.quantity = Math.min(v, 999); renderTotals(); renderSummary();
+      });
+      const price = node("input", "item-price");
+      price.type = "number"; price.min = "0"; price.step = "0.01"; price.value = item.unitPrice.toFixed(2);
+      price.setAttribute("aria-label", "Unit price");
+      price.addEventListener("change", () => {
+        const v = Number(price.value);
+        if (!Number.isFinite(v) || v < 0) { price.value = item.unitPrice.toFixed(2); return; }
+        item.unitPrice = roundMoney(Math.min(v, 999999)); renderTotals(); renderSummary();
+      });
+      const remove = node("button", "delete-item", "×");
+      remove.type = "button"; remove.title = "Remove item";
+      remove.addEventListener("click", () => { state.items = state.items.filter((x) => x.id !== item.id); renderAll(); });
+      row.append(main, qty, price, remove);
+      list.append(row);
+    });
+  }
+  function allocate(totalCents, weights) {
+    const sum = weights.reduce((a, b) => a + Math.max(0, b), 0);
+    const actual = sum > 0 ? weights.map((w) => Math.max(0, w)) : weights.map(() => 1);
+    const denominator = sum > 0 ? sum : weights.length;
+    const sign = totalCents < 0 ? -1 : 1;
+    const abs = Math.abs(totalCents);
+    const base = actual.map((w) => Math.floor(abs * w / denominator));
+    let left = abs - base.reduce((a, b) => a + b, 0);
+    const order = actual.map((w, i) => ({ i, r: abs * w / denominator - base[i] })).sort((a, b) => b.r - a.r);
+    for (let i = 0; i < left; i++) base[order[i % order.length].i]++;
+    return base.map((v) => v * sign);
+  }
+  function calculate() {
+    const shares = state.people.map(() => 0);
+    const unassigned = [];
+    let unassignedCents = 0;
+    state.items.forEach((item) => {
+      const amount = toCents(itemTotal(item));
+      const indices = state.people.map((p, i) => item.assignees.includes(p) ? i : -1).filter((i) => i >= 0);
+      if (!indices.length) { unassigned.push(item.name); unassignedCents += amount; return; }
+      const portions = allocate(amount, indices.map(() => 1));
+      indices.forEach((index, j) => shares[index] += portions[j]);
+    });
+    const extras = allocate(toCents(state.tax + state.tip + state.adjustment), shares);
+    const cards = state.people.map((name, i) => ({ name, item: shares[i], extra: extras[i], amount: shares[i] + extras[i] }));
+    return { cards, unassigned, unassignedCents, assigned: cards.reduce((s, c) => s + c.amount, 0) };
+  }
+  function renderTotals() {
+    $("itemsSubtotal").textContent = money(subtotal());
+    $("taxInput").value = state.tax.toFixed(2);
+    $("tipInput").value = state.tip.toFixed(2);
+    $("adjustmentInput").value = state.adjustment.toFixed(2);
+    $("grandTotal").textContent = money(total());
+    const messages = [...state.notes];
+    if (state.extractedSubtotal !== null && Math.abs(subtotal() - state.extractedSubtotal) > 0.02) {
+      messages.push("Edited item subtotal differs from the amount extracted from the receipt. Check quantities and prices.");
+    }
+    $("receiptNote").textContent = messages.join(" ");
+    $("receiptNote").classList.toggle("hidden", !messages.length);
+  }
+  function renderSummary() {
+    const result = calculate();
+    const container = $("summaryCards");
+    container.replaceChildren();
+    result.cards.forEach((card) => {
+      const tile = node("div", "person-summary");
+      const head = node("div", "person-summary-head");
+      head.append(node("span", "avatar", (card.name.trim()[0] || "?").toUpperCase()));
+      const identity = node("div");
+      identity.append(node("div", "person-summary-name", card.name), node("small", "", "Amount to pay"));
+      head.append(identity);
+      tile.append(head, node("div", "share-amount", money(card.amount / 100)));
+      const detail = node("div", "share-detail");
+      detail.append(node("span", "", "Items + tax / tip / fees"), node("span", "", money(card.extra / 100)));
+      tile.append(detail);
+      container.append(tile);
+    });
+    const warning = $("unassignedWarning");
+    if (result.unassigned.length) {
+      warning.textContent = result.unassigned.length + " item(s) are not assigned: " + result.unassigned.slice(0, 4).join(", ") +
+        ". Assign all items before settling. Unassigned value: " + money(result.unassignedCents / 100) + ".";
+      warning.classList.remove("hidden");
+    } else warning.classList.add("hidden");
+    $("splitTotalLabel").textContent = money(result.assigned / 100);
+  }
+  function renderAll() {
+    $("merchantInput").value = state.merchant;
+    $("dateInput").value = state.date;
+    setCurrency(state.currency);
+    renderPeople(); renderItems(); renderTotals(); renderSummary();
+  }
+  function updateCharge(id, key) {
+    const v = Number($(id).value);
+    if (!Number.isFinite(v)) return;
+    state[key] = roundMoney(Math.max(key === "adjustment" ? -999999 : 0, Math.min(v, 999999)));
+    renderTotals(); renderSummary();
+  }
+  async function makeImageData(file) {
+    if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Use a JPG, PNG, or WebP image.");
+    if (file.size > 10 * 1024 * 1024) throw new Error("Image must be smaller than 10 MB.");
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d", { alpha: false });
+    context.fillStyle = "#fff"; context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close?.();
+    const data = canvas.toDataURL("image/jpeg", 0.84);
+    if (data.length > 7_500_000) throw new Error("Compressed image is too large. Crop it or choose a smaller photo.");
+    return data;
+  }
+  async function chooseFile(file) {
+    if (!file) return;
+    try {
+      state.image = await makeImageData(file);
+      if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+      state.previewUrl = URL.createObjectURL(file);
+      $("imagePreview").src = state.previewUrl;
+      $("fileName").textContent = file.name || "Camera image";
+      $("fileSize").textContent = (file.size / 1048576).toFixed(2) + " MB";
+      $("imagePreviewWrap").classList.remove("hidden");
+      $("scanButton").disabled = false;
+      status("Image ready. Select “Scan receipt with AI” to extract items.");
+    } catch (error) { toast(error.message || "Could not read the image."); }
+  }
+  function clearImage() {
+    state.image = null;
+    if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
+    state.previewUrl = null;
+    $("imagePreview").removeAttribute("src");
+    $("imagePreviewWrap").classList.add("hidden");
+    $("scanButton").disabled = true;
+    $("fileInput").value = ""; $("cameraInput").value = "";
+    status("Your image is sent to Cloudflare AI for processing. It is not saved by this app.");
+  }
+  function parseReceipt(receipt) {
+    resetReceipt();
+    state.merchant = receipt.merchant || "";
+    state.date = receipt.date || "";
+    state.extractedSubtotal = receipt.subtotal === null || receipt.subtotal === undefined ? null : roundMoney(receipt.subtotal);
+    state.extractedTotal = receipt.total === null || receipt.total === undefined ? null : roundMoney(receipt.total);
+    const items = Array.isArray(receipt.items) ? receipt.items : [];
+    items.slice(0, 120).forEach((item) => {
+      const qty = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
+      const unit = item.unit_price === null || item.unit_price === undefined ? Number(item.total || 0) / qty : Number(item.unit_price);
+      addItem({ name: item.name || "Item", quantity: qty, unitPrice: unit });
+    });
+    if (!state.items.length) addItem();
+    state.tax = Math.max(0, roundMoney(receipt.tax || 0));
+    state.tip = Math.max(0, roundMoney(receipt.tip || 0));
+    state.adjustment = roundMoney(Number(receipt.fees || 0) - Number(receipt.discounts || 0));
+    if (state.extractedTotal !== null) state.adjustment = roundMoney(state.adjustment + state.extractedTotal - total());
+    state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
+    if (receipt.currency) setCurrency(receipt.currency);
+    showEditor();
+  }
+  async function scanReceipt() {
+    const url = endpoint();
+    if (!url) { openSettings(); status("Add your Cloudflare Worker URL in Settings before scanning.", "error"); return; }
+    if (!state.image) return;
+    const button = $("scanButton");
+    button.disabled = true; button.classList.add("loading");
+    button.querySelector(".button-label").textContent = "Reading receipt…";
+    status("AI is reading the receipt. This may take a little while.");
+    try {
+      const headers = { "Content-Type": "application/json" };
+      if (state.accessCode) headers["X-App-Password"] = state.accessCode;
+      const response = await fetch(url + "/api/receipt", { method: "POST", headers, body: JSON.stringify({ image: state.image }) });
+      const payload = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(payload.error || "Receipt scan failed (" + response.status + ").");
+      parseReceipt(payload.receipt || payload);
+      status("Receipt scanned. Verify the extracted amounts before splitting.", "success");
+      toast("Receipt extracted. Review the items.");
+    } catch (error) {
+      status(error.message || "Scan failed. Check the Worker URL and try again.", "error");
+    } finally {
+      button.disabled = !state.image; button.classList.remove("loading");
+      button.querySelector(".button-label").textContent = "Scan receipt with AI";
+    }
+  }
+  function addPerson() {
+    const input = $("personInput");
+    const name = input.value.trim().replace(/\s+/g, " ");
+    if (!name) return;
+    if (state.people.some((p) => p.toLowerCase() === name.toLowerCase())) return toast("That person is already on the list.");
+    if (state.people.length >= 20) return toast("The split is limited to 20 people.");
+    state.people.push(name); input.value = ""; renderAll(); input.focus();
+  }
+  function breakdown() {
+    const result = calculate();
+    const rows = [state.merchant ? "Receipt split — " + state.merchant : "Receipt split"];
+    if (state.date) rows.push("Date: " + state.date);
+    rows.push("");
+    result.cards.forEach((c) => rows.push(c.name + ": " + money(c.amount / 100)));
+    rows.push("", "Items: " + money(subtotal()), "Tax: " + money(state.tax), "Tip: " + money(state.tip),
+      "Fees / discounts: " + money(state.adjustment), "Receipt total: " + money(total()));
+    if (result.unassigned.length) rows.push("UNASSIGNED: " + result.unassigned.join(", "));
+    return rows.join("\n");
+  }
+  async function copyBreakdown() {
+    const text = breakdown();
+    try { await navigator.clipboard.writeText(text); toast("Breakdown copied."); }
+    catch (_) {
+      const area = node("textarea"); area.value = text; document.body.append(area);
+      area.select(); const ok = document.execCommand("copy"); area.remove();
+      toast(ok ? "Breakdown copied." : "Could not copy. Select and copy manually.");
+    }
+  }
+  function openSettings() {
+    $("apiUrlInput").value = state.apiUrl;
+    $("accessCodeInput").value = state.accessCode;
+    $("settingsModal").classList.remove("hidden");
+  }
+  function closeSettings() { $("settingsModal").classList.add("hidden"); }
+
+  $("dropzone").addEventListener("click", () => $("fileInput").click());
+  $("dropzone").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fileInput").click(); } });
+  $("chooseButton").addEventListener("click", () => $("fileInput").click());
+  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
+  $("fileInput").addEventListener("change", (e) => chooseFile(e.target.files?.[0]));
+  $("cameraInput").addEventListener("change", (e) => chooseFile(e.target.files?.[0]));
+  $("removeImageButton").addEventListener("click", clearImage);
+  ["dragenter", "dragover"].forEach((name) => $("dropzone").addEventListener(name, (e) => { e.preventDefault(); $("dropzone").classList.add("dragover"); }));
+  ["dragleave", "drop"].forEach((name) => $("dropzone").addEventListener(name, (e) => { e.preventDefault(); $("dropzone").classList.remove("dragover"); }));
+  $("dropzone").addEventListener("drop", (e) => chooseFile(e.dataTransfer?.files?.[0]));
+  $("scanButton").addEventListener("click", scanReceipt);
+  $("manualEntryButton").addEventListener("click", () => { resetReceipt(); addItem(); showEditor(); status("Manual entry mode. Add items and assign them to the group."); });
+  $("addItemButton").addEventListener("click", () => { addItem(); renderItems(); renderSummary(); $("itemsList").lastElementChild?.querySelector(".item-name")?.focus(); });
+  $("addPersonButton").addEventListener("click", addPerson);
+  $("personInput").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); addPerson(); } });
+  $("merchantInput").addEventListener("change", (e) => state.merchant = e.target.value.trim());
+  $("dateInput").addEventListener("change", (e) => state.date = e.target.value.trim());
+  $("taxInput").addEventListener("change", () => updateCharge("taxInput", "tax"));
+  $("tipInput").addEventListener("change", () => updateCharge("tipInput", "tip"));
+  $("adjustmentInput").addEventListener("change", () => updateCharge("adjustmentInput", "adjustment"));
+  $("currencySelect").addEventListener("change", (e) => { setCurrency(e.target.value); renderTotals(); renderSummary(); });
+  $("copyButton").addEventListener("click", copyBreakdown);
+  $("settingsButton").addEventListener("click", openSettings);
+  $("closeSettingsButton").addEventListener("click", closeSettings);
+  $("cancelSettingsButton").addEventListener("click", closeSettings);
+  $("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
+  $("saveSettingsButton").addEventListener("click", () => {
+    const value = $("apiUrlInput").value.trim().replace(/\/$/, "");
+    if (value) {
+      try { const parsed = new URL(value); if (!/^https?:$/.test(parsed.protocol)) throw new Error(); }
+      catch (_) { return toast("Enter a valid Worker URL, including https://"); }
+    }
+    state.apiUrl = value; localStorage.setItem("receiptSplitterApiUrl", value);
+    state.accessCode = $("accessCodeInput").value;
+    if (state.accessCode) sessionStorage.setItem("receiptSplitterAccessCode", state.accessCode);
+    else sessionStorage.removeItem("receiptSplitterAccessCode");
+    closeSettings(); toast(value ? "Worker URL saved in this browser." : "Worker URL cleared.");
+  });
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+  setCurrency("CAD");
+  if (state.apiUrl.includes("YOUR-WORKER-NAME")) state.apiUrl = "";
+})();
