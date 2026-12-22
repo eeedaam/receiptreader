@@ -1,8 +1,7 @@
 /*
- * The receipt API is routed through this website's own domain at /api/*.
- * Do not point this at the separate workers.dev hostname: same-origin requests
- * allow Cloudflare Access to use the browser's first-party sign-in session.
+ * The receipt API is hosted on a separate Worker custom domain.
+ * Browser requests include the Cloudflare Access session cookie.
  */
 window.RECEIPT_SPLITTER_CONFIG = {
-  apiUrl: window.location.origin
+  apiUrl: "https://api.receipts.adamhare.ca"
 };
