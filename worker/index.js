@@ -241,14 +241,43 @@ function normalize(parsed) {
     notes: Array.isArray(source.notes) ? source.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
   };
 }
+async function accessEmail(ctx) {
+  if (!ctx?.access || typeof ctx.access.getIdentity !== "function") return null;
+  try {
+    const identity = await ctx.access.getIdentity();
+    const email = typeof identity?.email === "string" ? identity.email.trim().toLowerCase() : "";
+    return email || null;
+  } catch (_) {
+    return null;
+  }
+}
+
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const headers = cors(request, env);
     const url = new URL(request.url);
     const origin = request.headers.get("Origin") || "";
 
     if (request.method === "OPTIONS") {
       return new Response(null, { status: originAllowed(origin, env) ? 204 : 403, headers });
+    }
+    if (url.pathname === "/api/auth" && request.method === "GET") {
+      const email = await accessEmail(ctx);
+      if (!email) return response({ error: "Cloudflare Access sign-in is required before using receipt scanning." }, 401, headers);
+      const destination = new URL("/?access=verified", request.url);
+      return new Response(null, {
+        status: 303,
+        headers: {
+          "Location": destination.toString(),
+          "Cache-Control": "no-store",
+          "Referrer-Policy": "no-referrer"
+        }
+      });
+    }
+    if (url.pathname === "/api/whoami" && request.method === "GET") {
+      const email = await accessEmail(ctx);
+      if (!email) return response({ authenticated: false }, 401, headers);
+      return response({ authenticated: true, email }, 200, headers);
     }
     if (url.pathname === "/health" && request.method === "GET") {
       return response({ ok: true, model: MODEL }, 200, headers);
@@ -258,6 +287,10 @@ export default {
     }
     if (!originAllowed(origin, env)) {
       return response({ error: "Website origin is not allowed. Update ALLOWED_ORIGINS in the Worker configuration." }, 403, headers);
+    }
+    const signedInEmail = await accessEmail(ctx);
+    if (!signedInEmail) {
+      return response({ error: "Sign in with the button at the top of the page before scanning a receipt." }, 401, headers);
     }
     if (env.APP_PASSWORD) {
       const supplied = request.headers.get("X-App-Password") || "";
