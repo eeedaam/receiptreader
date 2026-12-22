@@ -516,6 +516,8 @@
     }
     const button = $("scanButton");
     button.disabled = true; button.classList.add("loading");
+    $("newReceiptButton").disabled = true;
+    $("backReceiptButton").disabled = true;
     button.querySelector(".button-label").textContent = "Reading receipt…";
     const headers = { "Content-Type": "application/json" };
     if (state.accessCode) headers["X-App-Password"] = state.accessCode;
@@ -620,6 +622,8 @@
       $("receiptEditor").style.pointerEvents = "";
       $("receiptEditor").removeAttribute("aria-busy");
       button.disabled = !state.images.length; button.classList.remove("loading");
+      $("newReceiptButton").disabled = false;
+      $("backReceiptButton").disabled = false;
       button.querySelector(".button-label").textContent = "Scan receipt with AI";
     }
   }
