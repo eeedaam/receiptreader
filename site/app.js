@@ -401,60 +401,7 @@
     updateReceiptNavigation();
   }
 
-  async function openCamera() {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      toast("Live camera capture is not supported here. Use Choose File instead.");
-      return;
-    }
-    try {
-      cameraStream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: { ideal: "environment" } },
-        audio: false
-      });
-      $("cameraVideo").srcObject = cameraStream;
-      $("cameraModal").classList.remove("hidden");
-      await $("cameraVideo").play().catch(() => {});
-    } catch (error) {
-      closeCamera();
-      toast(error.name === "NotAllowedError"
-        ? "Allow camera access in your browser to take a photo."
-        : "Could not open the camera. Use Choose File instead.");
-    }
-  }
-
-  function closeCamera() {
-    if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
-    cameraStream = null;
-    $("cameraVideo").srcObject = null;
-    $("cameraModal").classList.add("hidden");
-  }
-
-  async function capturePhoto() {
-    const video = $("cameraVideo");
-    if (!video.videoWidth || !video.videoHeight) {
-      toast("The camera is not ready yet. Try again in a moment.");
-      return;
-    }
-    const canvas = document.createElement("canvas");
-    canvas.width = video.videoWidth;
-    canvas.height = video.videoHeight;
-    const context = canvas.getContext("2d");
-    if (!context) {
-      toast("Could not capture the photo. Try Choose File instead.");
-      return;
-    }
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
-    if (!blob) {
-      toast("Could not capture the photo. Try again.");
-      return;
-    }
-    const file = new File([blob], "receipt-camera.jpg", { type: "image/jpeg" });
-    closeCamera();
-    await chooseFile(file);
-  }
-
-    async function makeImageSections(file) {
+  async function makeImageSections(file) {
     if (!file || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) throw new Error("Use a JPG, PNG, or WebP image.");
     if (file.size > 10 * 1024 * 1024) throw new Error("Image must be smaller than 10 MB.");
     const bitmap = await createImageBitmap(file);
@@ -512,7 +459,12 @@
         ? "Image ready. It will be scanned in " + sections.length + " overlapping sections."
         : "Image ready. Select Scan receipt with AI to extract items.");
       updateReceiptNavigation();
-    }).catch((error) => toast(error.message || "Could not read the image."));
+      $("uploadHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+    }).catch((error) => {
+      clearSelectedImage();
+      status(error.message || "Could not read the image.", "error");
+      toast(error.message || "Could not read the image.");
+    });
   }
 
   function clearImage() {
@@ -1233,6 +1185,9 @@
 
   function updateTipSelection(percent) {
     selectedTipPercent = selectedTipPercent === percent ? null : percent;
+    // Selecting a preset should take over from a previously entered custom tip.
+    setInputValue($("customTipInput"), "");
+    setError($("customTipInput"), $("customTipError"), null);
     document.querySelectorAll(".tip-box").forEach((box) => {
       box.classList.toggle("selected", Number(box.dataset.percent) === selectedTipPercent);
     });
@@ -1241,10 +1196,13 @@
   }
 
   function addPerson() {
-    if (getPersonRows().length >= 20) return;
-    addPersonRow();
-    const rows = getPersonRows();
-    rows[rows.length - 1]?.querySelector(".person-name-input")?.focus();
+    if (getPersonRows().length >= 20) {
+      toast("The split is limited to 20 people.");
+      return;
+    }
+    const row = addPersonRow();
+    row?.querySelector(".person-name-input")?.focus();
+    row?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function resetReceiptForManualEntry() {
@@ -1255,6 +1213,8 @@
     $("receiptEditor").classList.remove("hidden");
     renderAll();
     status("Enter the receipt line items below.");
+    $("receiptEditor").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("itemsList").querySelector(".item-name")?.focus({ preventScroll: true });
   }
 
   function parseReceipt(receipt) {
@@ -1452,15 +1412,15 @@
     } catch (_) {}
   }
 
-  $("cameraButton").addEventListener("click", openCamera);
+  function handleImageInput(input) {
+    const file = input.files?.[0];
+    input.value = "";
+    if (file) chooseFile(file);
+  }
+  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
-  $("fileInput").addEventListener("change", (event) => chooseFile(event.target.files?.[0]));
-  $("closeCameraButton").addEventListener("click", closeCamera);
-  $("cancelCameraButton").addEventListener("click", closeCamera);
-  $("capturePhotoButton").addEventListener("click", capturePhoto);
-  $("cameraModal").addEventListener("click", (event) => {
-    if (event.target === $("cameraModal")) closeCamera();
-  });
+  $("cameraInput").addEventListener("change", () => handleImageInput($("cameraInput")));
+  $("fileInput").addEventListener("change", () => handleImageInput($("fileInput")));
   $("removeImageButton").addEventListener("click", clearImage);
   $("scanButton").addEventListener("click", scanReceipt);
   $("newReceiptButton").addEventListener("click", startNewReceipt);
@@ -1493,21 +1453,34 @@
   $("undoBtn").addEventListener("click", undoDelete);
   $("redoBtn").addEventListener("click", redoDelete);
 
-  document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") closeCamera();
-  });
   window.addEventListener("message", (event) => {
     if (event.origin !== window.location.origin || event.data?.type !== "receipts-access-verified") return;
     refreshAccessStatus();
   });
 
-  setCurrencySymbols();
-  addPersonRow();
-  addPersonRow();
-  updateUndoRedoButtons();
-  updateTipDisplay();
-  updateSplitBill();
-  updateReceiptNavigation();
-  startFromAccessCallback();
-  refreshAccessStatus();
+  window.addEventListener("error", (event) => {
+    console.error("Receipts app error:", event.error || event.message);
+    status("A page error occurred. Reload the page; if it continues, share this message: " +
+      String(event.message || "unknown app error").slice(0, 140), "error");
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    console.error("Receipts app async error:", event.reason);
+    status("An action failed. " + String(event.reason?.message || event.reason || "Unknown error").slice(0, 140), "error");
+  });
+
+  try {
+    setCurrencySymbols();
+    addPersonRow();
+    addPersonRow();
+    updateUndoRedoButtons();
+    updateTipDisplay();
+    updateSplitBill();
+    updateReceiptNavigation();
+    startFromAccessCallback();
+    refreshAccessStatus();
+  } catch (error) {
+    console.error("Could not initialize Receipts:", error);
+    status("Receipts could not start: " + String(error.message || error).slice(0, 140) +
+      ". Reload the page and try again.", "error");
+  }
 })();
