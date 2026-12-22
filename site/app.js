@@ -1,8 +1,10 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
+  // The API is routed under this same website origin so Access cookies remain first-party.
+  localStorage.removeItem("receiptSplitterApiUrl");
   const state = {
-    apiUrl: localStorage.getItem("receiptSplitterApiUrl") || window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "",
+    apiUrl: window.location.origin,
     accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     people: ["You"], items: [], tax: 0, tip: 0, adjustment: 0,
@@ -28,6 +30,25 @@
   function status(message, kind = "") {
     $("scanStatus").textContent = message;
     $("scanStatus").className = ("scan-status " + kind).trim();
+  }
+  async function refreshAccessStatus() {
+    const statusNode = $("accessStatus");
+    const signInLink = $("accessSignInLink");
+    if (!statusNode || !signInLink) return;
+    try {
+      const result = await fetch("/api/whoami", {
+        credentials: "same-origin",
+        headers: { "Accept": "application/json" }
+      });
+      if (!result.ok) throw new Error("Not signed in");
+      const identity = await result.json();
+      if (!identity.authenticated || !identity.email) throw new Error("Not signed in");
+      statusNode.textContent = "Signed in as " + identity.email;
+      signInLink.hidden = true;
+    } catch (_) {
+      statusNode.textContent = "Sign in to use AI receipt scanning";
+      signInLink.hidden = false;
+    }
   }
   function endpoint() {
     try {
@@ -303,7 +324,7 @@
   }
   async function scanReceipt() {
     const url = endpoint();
-    if (!url) { openSettings(); status("Add your Cloudflare Worker URL in Settings before scanning.", "error"); return; }
+    if (!url) { status("The receipt service is unavailable on this page. Reload and try again.", "error"); return; }
     if (!state.images.length) return;
     const button = $("scanButton");
     button.disabled = true; button.classList.add("loading");
@@ -325,7 +346,7 @@
           ? `AI is reading section ${sectionNumber} of ${state.images.length}…`
           : "AI is reading the receipt. This may take a little while.");
         const response = await fetch(url + "/api/receipt", {
-          method: "POST", headers,
+          method: "POST", headers, credentials: "same-origin",
           body: JSON.stringify({ image: state.images[index], section: { index: sectionNumber, total: state.images.length } })
         });
         const payload = await response.json().catch(() => ({}));
@@ -430,7 +451,6 @@
     }
   }
   function openSettings() {
-    $("apiUrlInput").value = state.apiUrl;
     $("accessCodeInput").value = state.accessCode;
     $("settingsModal").classList.remove("hidden");
   }
@@ -463,18 +483,14 @@
   $("cancelSettingsButton").addEventListener("click", closeSettings);
   $("settingsModal").addEventListener("click", (e) => { if (e.target === $("settingsModal")) closeSettings(); });
   $("saveSettingsButton").addEventListener("click", () => {
-    const value = $("apiUrlInput").value.trim().replace(/\/$/, "");
-    if (value) {
-      try { const parsed = new URL(value); if (!/^https?:$/.test(parsed.protocol)) throw new Error(); }
-      catch (_) { return toast("Enter a valid Worker URL, including https://"); }
-    }
-    state.apiUrl = value; localStorage.setItem("receiptSplitterApiUrl", value);
     state.accessCode = $("accessCodeInput").value;
     if (state.accessCode) sessionStorage.setItem("receiptSplitterAccessCode", state.accessCode);
     else sessionStorage.removeItem("receiptSplitterAccessCode");
-    closeSettings(); toast(value ? "Worker URL saved in this browser." : "Worker URL cleared.");
+    closeSettings(); toast("Settings saved.");
   });
   document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
   setCurrency("CAD");
-  if (state.apiUrl.includes("YOUR-WORKER-NAME")) state.apiUrl = "";
+  const returnedFromAccess = new URLSearchParams(window.location.search).get("access") === "verified";
+  if (returnedFromAccess) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
+  refreshAccessStatus();
 })();
