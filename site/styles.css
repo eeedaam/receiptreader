@@ -27,6 +27,10 @@ button:disabled { cursor: not-allowed; opacity: .48; }
 .access-status { color: #72796f; font-size: 11px; }
 .access-sign-in { height: 34px; padding: 0 11px; font-size: 11px; white-space: nowrap; }
 .access-sign-in[hidden] { display: none !important; }
+.receipt-heading-actions { display: flex; align-items: center; gap: 10px; }
+.new-receipt-button { height: 32px; padding: 0 10px; font-size: 10px; white-space: nowrap; }
+.back-receipt-button { white-space: nowrap; }
+.scan-sign-in-link { color: var(--green-dark); font-weight: 700; text-underline-offset: 2px; }
 .privacy-note { color: #72796f; font-size: 12px; display: flex; align-items: center; gap: 7px; }
 .privacy-dot { width: 7px; height: 7px; border-radius: 50%; background: #719779; }
 .icon-button { width: 36px; height: 36px; border: 1px solid var(--line); border-radius: 50%; background: transparent; color: #687067; display: grid; place-items: center; font-size: 23px; line-height: 1; }
@@ -158,6 +162,9 @@ h1 span { color: var(--green); }
 .settings-modal input:focus { border-color: #9bb49e; }
 .settings-modal p { color: #8b9188; font-size: 11px; line-height: 1.55; margin: 10px 0 20px; }
 .modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
+.camera-modal { width: min(100%, 620px); }
+.camera-modal p { color: #8b9188; font-size: 11px; line-height: 1.55; margin: 12px 0 18px; }
+.camera-video { display: block; width: 100%; max-height: min(62vh, 520px); border-radius: 9px; background: #151815; object-fit: contain; }
 .toast { position: fixed; left: 50%; bottom: 24px; z-index: 20; transform: translate(-50%, 15px); opacity: 0; pointer-events: none; background: #293d2f; color: white; border-radius: 7px; padding: 11px 16px; font-size: 11px; box-shadow: 0 8px 24px rgba(0,0,0,.15); transition: .2s ease; max-width: calc(100vw - 32px); text-align: center; }
 .toast.show { transform: translate(-50%, 0); opacity: 1; }
 @media (max-width: 900px) {
@@ -182,6 +189,8 @@ h1 span { color: var(--green); }
 @media (max-width: 430px) {
   .access-status { display: none; }
   .topbar-right { gap: 9px; }
+  .receipt-heading-actions { gap: 6px; }
+  .new-receipt-button { padding: 0 7px; }
   .privacy-note { display: none; }
   .intro { padding-top: 34px; }
   .items-header, .item-row { grid-template-columns: minmax(95px, 1fr) 37px 65px 20px; gap: 5px; }
