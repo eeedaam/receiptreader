@@ -575,9 +575,19 @@
       price.inputMode = "decimal";
       price.autocomplete = "off";
       price.dataset.max = String(MAX_AMOUNT);
-      price.value = item.unitPrice.toFixed(2);
+      price.value = item.unitPrice > 0 ? formatNumber(item.unitPrice) : "";
+      price.placeholder = "0.00";
       price.dataset.prevValue = price.value;
       price.setAttribute("aria-label", "Price per item");
+      price.addEventListener("focus", () => {
+        // Start a fresh entry when the price is zero; select existing amounts for quick replacement.
+        if (parseMoney(price.value) === 0) {
+          price.value = "";
+          price.dataset.prevValue = "";
+        } else {
+          requestAnimationFrame(() => price.select());
+        }
+      });
       price.addEventListener("input", () => filterNumericInput(price));
       price.addEventListener("change", () => {
         const validation = validateAmount(price.value, MAX_AMOUNT);
@@ -1480,8 +1490,8 @@
     renderAll();
     status("Enter receipt details below. Tax is checked for each item by default.");
     updateReceiptNavigation();
-    $("receiptEditor").scrollIntoView({ behavior: "smooth", block: "start" });
-    $("itemsList").querySelector(".item-name")?.focus({ preventScroll: true });
+    $("tipPanel").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("billSubtotalInput").focus({ preventScroll: true });
   }
 
   function parseReceipt(receipt) {
