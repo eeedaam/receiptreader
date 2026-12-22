@@ -51,7 +51,10 @@ function cors(request, env) {
     "Access-Control-Allow-Headers": "Content-Type, X-App-Password",
     "Access-Control-Max-Age": "86400"
   });
-  if (allowed) headers.set("Access-Control-Allow-Origin", originAllowed("*", env) ? "*" : origin);
+  if (allowed) {
+    headers.set("Access-Control-Allow-Origin", originAllowed("*", env) ? "*" : origin);
+    headers.set("Access-Control-Allow-Credentials", "true");
+  }
   return headers;
 }
 
@@ -264,7 +267,7 @@ export default {
     if (url.pathname === "/api/auth" && request.method === "GET") {
       const email = await accessEmail(ctx);
       if (!email) return response({ error: "Cloudflare Access sign-in is required before using receipt scanning." }, 401, headers);
-      const destination = new URL("/?access=verified", request.url);
+      const destination = new URL("https://receipts.adamhare.ca/?access=verified");
       return new Response(null, {
         status: 303,
         headers: {
