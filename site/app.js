@@ -84,12 +84,12 @@
   }
 
   async function authenticateBeforeScan(authWindow) {
-    showAuthModal();
     if (await refreshAccessStatus()) {
       try { authWindow?.close(); } catch (_) {}
       hideAuthModal();
       return true;
     }
+    showAuthModal();
     if (!authWindow) {
       hideAuthModal();
       status("Your browser blocked the sign-in window. Allow pop-ups for this site, then tap Scan receipt again.", "error");
