@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f5f1">
   <meta name="description" content="Calculate a tip and split a receipt between everyone at the table.">
   <title>Receipts</title>
-  <link rel="stylesheet" href="./styles.css?v=20261222-2">
+  <link rel="stylesheet" href="./styles.css?v=20261222-3">
   <script src="./config.js"></script>
 </head>
 <body>
@@ -16,35 +16,71 @@
     </header>
 
     <main id="top">
-      <p class="intro-copy">Calculate a tip, then Split the bill by uploading a final receipt or manually entering the details.</p>
+      <p class="intro-copy">Calculate a tip, then split the bill by uploading a final receipt or manually entering the details.</p>
 
-      <section class="panel tip-panel" aria-labelledby="tipHeading">
+      <section class="panel upload-panel" aria-labelledby="uploadHeading">
         <div class="section-heading">
           <div>
             <div class="step-label">STEP 01</div>
+            <h2 id="uploadHeading">Upload Receipt</h2>
+          </div>
+          <div class="receipt-heading-actions">
+            <button id="backReceiptButton" class="text-button back-receipt-button hidden" type="button">↶ Back</button>
+            <button id="newReceiptButton" class="secondary-button new-receipt-button hidden" type="button">New receipt</button>
+          </div>
+        </div>
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
+        <div class="upload-actions" id="uploadActions">
+          <button class="secondary-button" id="cameraButton" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.6"/></svg>
+            Take Photo
+          </button>
+          <button class="secondary-button" id="chooseButton" type="button">
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Choose File
+          </button>
+        </div>
+        <div class="image-preview-wrap hidden" id="imagePreviewWrap">
+          <div class="preview-topline"><span>RECEIPT PHOTO</span><button class="text-button" id="removeImageButton" type="button">Remove</button></div>
+          <img id="imagePreview" alt="Selected receipt preview">
+        </div>
+        <button class="primary-button scan-button" id="scanButton" type="button" disabled>
+          <span class="button-label">Scan receipt with AI</span>
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <div class="scan-status" id="scanStatus" role="status" aria-live="polite">Take a photo or choose a receipt image to begin.</div>
+        <div class="manual-entry" id="manualEntry">
+          <span class="manual-or">OR</span>
+          <button class="text-button" id="manualEntryButton" type="button">Manually enter receipt details</button>
+        </div>
+      </section>
+
+      <section id="tipPanel" class="panel tip-panel workflow-step hidden" aria-labelledby="tipHeading">
+        <div class="section-heading">
+          <div>
+            <div class="step-label">STEP 02</div>
             <h2 id="tipHeading">Calculate Tip</h2>
           </div>
         </div>
-
         <div class="bill-row">
           <div class="input-group">
             <label for="billSubtotalInput">Subtotal (before tax &amp; tip)</label>
             <div class="input-wrapper">
               <span class="currency-symbol">$</span>
-              <input type="text" id="billSubtotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="8849.55">
+              <input type="text" id="billSubtotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99" readonly>
             </div>
             <div class="error-message" id="billSubtotalError"></div>
           </div>
           <div class="input-group">
-            <label for="billTotalInput">Total (incl. 13% HST)</label>
+            <label for="billTotalInput">Total (including tax, before tip)</label>
             <div class="input-wrapper">
               <span class="currency-symbol">$</span>
-              <input type="text" id="billTotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99">
+              <input type="text" id="billTotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99" readonly>
             </div>
             <div class="error-message" id="billTotalError"></div>
           </div>
         </div>
-
         <div class="custom-tip-row">
           <div class="input-group">
             <label for="customTipInput">Custom Tip</label>
@@ -60,7 +96,6 @@
             <div class="percent-value" id="tipPercent">0.00%</div>
           </div>
         </div>
-
         <div class="section-label">Suggested Tip Amounts</div>
         <div class="tips-grid">
           <button class="tip-box" type="button" data-percent="10">
@@ -80,7 +115,6 @@
             <span class="tip-total">Total paid <strong id="tip18-total">$0.00</strong></span>
           </button>
         </div>
-
         <div class="total-paid-highlight" id="totalPaidHighlight">
           <div class="total-paid-main">
             <span class="total-paid-label">Total Paid</span>
@@ -90,79 +124,41 @@
         </div>
       </section>
 
-      <section class="panel upload-panel" aria-labelledby="uploadHeading">
+      <section id="receiptDetailsSection" class="panel receipt-details-section workflow-step hidden" aria-labelledby="receiptDetailsHeading">
         <div class="section-heading">
           <div>
-            <div class="step-label">STEP 02</div>
-            <h2 id="uploadHeading">Upload Receipt</h2>
-          </div>
-          <div class="receipt-heading-actions">
-            <button id="backReceiptButton" class="text-button back-receipt-button hidden" type="button">↶ Back</button>
-            <button id="newReceiptButton" class="secondary-button new-receipt-button hidden" type="button">New receipt</button>
+            <div class="step-label">STEP 03</div>
+            <h2 id="receiptDetailsHeading">Receipt Details</h2>
           </div>
         </div>
-
-        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
-        <div class="upload-actions">
-          <button class="secondary-button" id="cameraButton" type="button">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.6"/></svg>
-            Take Photo
-          </button>
-          <button class="secondary-button" id="chooseButton" type="button">
-            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 5h14v14H5zM8 9h8M8 12h8M8 15h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-            Choose File
-          </button>
-        </div>
-
-        <div class="image-preview-wrap hidden" id="imagePreviewWrap">
-          <div class="preview-topline"><span>SELECTED IMAGE</span><button class="text-button" id="removeImageButton" type="button">Remove</button></div>
-          <img id="imagePreview" alt="Selected receipt preview">
-          <div class="file-meta"><span id="fileName"></span><span id="fileSize"></span></div>
-        </div>
-
-        <button class="primary-button scan-button" id="scanButton" type="button" disabled>
-          <span class="button-label">Scan receipt with AI</span>
-          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M5 12h13m-5-5 5 5-5 5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-        </button>
-        <div class="scan-status" id="scanStatus" role="status" aria-live="polite">Choose a photo of the final receipt to extract its details.</div>
-
-        <div class="manual-entry">
-          <span class="manual-or">OR</span>
-          <button class="text-button" id="manualEntryButton" type="button">Manually enter receipt details</button>
-        </div>
-
-        <div id="emptyState" class="empty-state">
-          Receipt details will appear here after scanning, or enter them manually.
-        </div>
-
+        <div id="emptyState" class="empty-state">Receipt details will appear here after scanning, or enter them manually.</div>
         <div id="receiptEditor" class="receipt-editor hidden">
           <div class="receipt-meta-row">
             <div class="merchant-wrap"><label for="merchantInput">MERCHANT</label><input id="merchantInput" class="merchant-input" placeholder="Store or restaurant name"></div>
             <div class="date-wrap"><label for="dateInput">DATE</label><input id="dateInput" class="date-input" placeholder="YYYY-MM-DD"></div>
           </div>
-          <div class="items-header"><span>ITEM</span><span>QTY</span><span>PRICE</span><span></span></div>
+          <div class="items-header"><span>ITEM</span><span>QTY</span><span>PRICE</span><span>TAX</span><span></span></div>
           <div id="itemsList" class="items-list"></div>
           <button id="addItemButton" class="add-item-button" type="button"><span>＋</span> Add item</button>
           <div class="receipt-totals">
             <div class="total-line"><span>Items subtotal</span><strong id="itemsSubtotal">$0.00</strong></div>
-            <div class="total-line editable-total"><label for="taxInput">Tax</label><div class="money-input"><span id="currencySymbol">$</span><input id="taxInput" type="number" min="0" step="0.01" value="0.00" inputmode="decimal"></div></div>
-            <div class="total-line editable-total"><label for="tipInput">Tip on receipt</label><div class="money-input"><span id="currencySymbolTip">$</span><input id="tipInput" type="number" min="0" step="0.01" value="0.00" inputmode="decimal"></div></div>
-            <div class="total-line editable-total"><label for="adjustmentInput">Fees / discounts</label><div class="money-input"><span id="currencySymbolAdj">$</span><input id="adjustmentInput" type="number" step="0.01" value="0.00" inputmode="decimal"></div></div>
+            <div class="total-line editable-total"><label for="taxInput">Tax</label><div class="money-input"><span id="currencySymbol">$</span><input id="taxInput" type="text" value="0.00" inputmode="decimal" readonly></div></div>
+            <div class="total-line editable-total"><label for="tipInput">Tip</label><div class="money-input"><span id="currencySymbolTip">$</span><input id="tipInput" type="text" value="0.00" inputmode="decimal" readonly></div></div>
+            <div class="total-line editable-total"><label for="adjustmentInput">Fees / discounts</label><div class="money-input"><span id="currencySymbolAdj">$</span><input id="adjustmentInput" type="number" min="-9999.99" max="9999.99" step="0.01" value="0.00" inputmode="decimal"></div></div>
             <div class="total-line grand-total"><span>Receipt total</span><strong id="grandTotal">$0.00</strong></div>
           </div>
           <div id="receiptNote" class="receipt-note hidden"></div>
         </div>
       </section>
 
-      <section id="peopleSection" class="panel people-section" aria-labelledby="peopleHeading">
+      <section id="peopleSection" class="panel people-section workflow-step hidden" aria-labelledby="peopleHeading">
         <div class="section-heading">
           <div>
-            <div class="step-label">STEP 03</div>
+            <div class="step-label">STEP 04</div>
             <h2 id="peopleHeading">Split Bill</h2>
           </div>
         </div>
-
+        <p class="split-hint">Enter each person's share of the bill total or tag them to an item. Add how much they contributed to paying the bill, and Amount Owing will be calculated with transfer suggestions.</p>
         <div class="progress-bars">
           <div class="progress-track" id="progressTrack">
             <div class="progress-clip"><div class="progress-fill" id="progressFill"></div></div>
@@ -175,11 +171,10 @@
             <div class="progress-text" id="paidProgressText"></div>
           </div>
         </div>
-
         <div class="people-table-wrap">
           <table class="people-table">
             <thead>
-              <tr><th>Name</th><th>Subtotal</th><th>Amount Paid</th><th>Amount Owing</th><th aria-label="Actions"></th></tr>
+              <tr><th>Name</th><th>Total</th><th>Amount Paid</th><th>Amount Owing</th><th aria-label="Actions"></th></tr>
             </thead>
             <tbody id="personsContainer"></tbody>
           </table>
@@ -190,7 +185,6 @@
           <button id="undoBtn" class="undo-redo-btn" type="button" disabled>↩ Undo</button>
           <button id="redoBtn" class="undo-redo-btn" type="button" disabled>↪ Redo</button>
         </div>
-        <p class="split-hint">Enter each person's share of the bill subtotal and how much they paid. Amount owing appears when the group totals balance.</p>
       </section>
     </main>
   </div>
@@ -204,6 +198,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261222-2"></script>
+  <script src="./app.js?v=20261222-3"></script>
 </body>
 </html>
