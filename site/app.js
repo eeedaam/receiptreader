@@ -20,6 +20,8 @@
   const symbol = () => new Intl.NumberFormat(undefined, { style: "currency", currency: state.currency }).formatToParts(0).find((p) => p.type === "currency")?.value || "$";
   const newId = () => Math.random().toString(36).slice(2);
   let toastTimer;
+  let cameraStream = null;
+  let receiptSnapshot = null;
 
   function toast(message) {
     $("toast").textContent = message;
@@ -34,7 +36,7 @@
   async function refreshAccessStatus() {
     const statusNode = $("accessStatus");
     const signInLink = $("accessSignInLink");
-    if (!statusNode || !signInLink) return;
+    if (!statusNode || !signInLink) return false;
     try {
       const apiBase = endpoint();
       if (!apiBase) throw new Error("API URL is not configured");
@@ -42,15 +44,38 @@
         credentials: "include",
         headers: { "Accept": "application/json" }
       });
-      if (!result.ok) throw new Error("Not signed in");
+      if (!result.ok || result.redirected) throw new Error("Not signed in");
       const identity = await result.json();
       if (!identity.authenticated || !identity.email) throw new Error("Not signed in");
       statusNode.textContent = "Signed in as " + identity.email;
       signInLink.hidden = true;
+      return true;
     } catch (_) {
       statusNode.textContent = "Sign in to use AI receipt scanning";
       signInLink.hidden = false;
+      signInLink.target = "_blank";
+      signInLink.rel = "noopener noreferrer";
+      signInLink.href = endpoint() + "/api/auth";
+      return false;
     }
+  }
+
+  function promptForSignIn() {
+    const signInUrl = endpoint() + "/api/auth";
+    const topLink = $("accessSignInLink");
+    topLink.href = signInUrl;
+    topLink.target = "_blank";
+    topLink.rel = "noopener noreferrer";
+    topLink.hidden = false;
+    $("accessStatus").textContent = "Sign in required";
+    const message = $("scanStatus");
+    message.replaceChildren(document.createTextNode("Sign in to scan this receipt. "));
+    const link = node("a", "scan-sign-in-link", "Sign in");
+    link.href = signInUrl;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    message.append(link, document.createTextNode(" in the new tab, then return here and scan again."));
+    message.className = "scan-status error";
   }
   function endpoint() {
     try {
@@ -85,6 +110,158 @@
     state.tax = 0; state.tip = 0; state.adjustment = 0;
     state.extractedSubtotal = null; state.extractedTotal = null; state.notes = [];
     setCurrency("CAD");
+  }
+
+  function hasReceiptData() {
+    return state.images.length > 0 || !$("receiptEditor").classList.contains("hidden") ||
+      Boolean(state.merchant || state.date || state.items.length || state.tax || state.tip || state.adjustment);
+  }
+
+  function updateReceiptNavigation() {
+    $("newReceiptButton").classList.toggle("hidden", !hasReceiptData());
+    $("backReceiptButton").classList.toggle("hidden", !receiptSnapshot);
+  }
+
+  function captureReceiptSnapshot() {
+    return {
+      images: [...state.images],
+      previewUrl: state.previewUrl,
+      merchant: state.merchant,
+      date: state.date,
+      currency: state.currency,
+      people: [...state.people],
+      items: state.items.map((item) => ({ ...item, assignees: [...item.assignees] })),
+      tax: state.tax,
+      tip: state.tip,
+      adjustment: state.adjustment,
+      extractedSubtotal: state.extractedSubtotal,
+      extractedTotal: state.extractedTotal,
+      notes: [...state.notes],
+      fileName: $("fileName").textContent,
+      fileSize: $("fileSize").textContent,
+      editorVisible: !$("receiptEditor").classList.contains("hidden"),
+      scanStatus: $("scanStatus").textContent,
+      scanStatusKind: $("scanStatus").className.replace(/^scan-status\s*/, "")
+    };
+  }
+
+  function startNewReceipt() {
+    if (!hasReceiptData()) return;
+    if (receiptSnapshot?.previewUrl && receiptSnapshot.previewUrl !== state.previewUrl) {
+      URL.revokeObjectURL(receiptSnapshot.previewUrl);
+    }
+    receiptSnapshot = captureReceiptSnapshot();
+    // Keep the previous preview URL alive so Back can restore the exact receipt.
+    state.images = [];
+    state.previewUrl = null;
+    resetReceipt();
+    $("fileName").textContent = "";
+    $("fileSize").textContent = "";
+    $("imagePreview").removeAttribute("src");
+    $("imagePreviewWrap").classList.add("hidden");
+    $("fileInput").value = "";
+    $("scanButton").disabled = true;
+    $("receiptEditor").classList.add("hidden");
+    $("emptyState").classList.remove("hidden");
+    $("peopleSection").classList.add("hidden");
+    $("summarySection").classList.add("hidden");
+    renderAll();
+    status("Upload a new receipt or start with a blank receipt.");
+    updateReceiptNavigation();
+  }
+
+  function restorePreviousReceipt() {
+    if (!receiptSnapshot) return;
+    const snapshot = receiptSnapshot;
+    receiptSnapshot = null;
+    if (state.previewUrl && state.previewUrl !== snapshot.previewUrl) URL.revokeObjectURL(state.previewUrl);
+    state.images = [...snapshot.images];
+    state.previewUrl = snapshot.previewUrl;
+    state.merchant = snapshot.merchant;
+    state.date = snapshot.date;
+    state.currency = snapshot.currency;
+    state.people = [...snapshot.people];
+    state.items = snapshot.items.map((item) => ({ ...item, assignees: [...item.assignees] }));
+    state.tax = snapshot.tax;
+    state.tip = snapshot.tip;
+    state.adjustment = snapshot.adjustment;
+    state.extractedSubtotal = snapshot.extractedSubtotal;
+    state.extractedTotal = snapshot.extractedTotal;
+    state.notes = [...snapshot.notes];
+    $("fileName").textContent = snapshot.fileName;
+    $("fileSize").textContent = snapshot.fileSize;
+    $("fileInput").value = "";
+    if (state.previewUrl) {
+      $("imagePreview").src = state.previewUrl;
+      $("imagePreviewWrap").classList.remove("hidden");
+    } else {
+      $("imagePreview").removeAttribute("src");
+      $("imagePreviewWrap").classList.add("hidden");
+    }
+    $("scanButton").disabled = !state.images.length;
+    if (snapshot.editorVisible) showEditor();
+    else {
+      $("receiptEditor").classList.add("hidden");
+      $("emptyState").classList.remove("hidden");
+      $("peopleSection").classList.add("hidden");
+      $("summarySection").classList.add("hidden");
+      renderAll();
+    }
+    status(snapshot.scanStatus, snapshot.scanStatusKind);
+    updateReceiptNavigation();
+  }
+
+  async function openCamera() {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      toast("Live camera capture is not supported here. Use Choose File instead.");
+      return;
+    }
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: { ideal: "environment" } },
+        audio: false
+      });
+      $("cameraVideo").srcObject = cameraStream;
+      $("cameraModal").classList.remove("hidden");
+      await $("cameraVideo").play().catch(() => {});
+    } catch (error) {
+      closeCamera();
+      toast(error.name === "NotAllowedError"
+        ? "Allow camera access in your browser to take a photo."
+        : "Could not open the camera. Use Choose File instead.");
+    }
+  }
+
+  function closeCamera() {
+    if (cameraStream) cameraStream.getTracks().forEach((track) => track.stop());
+    cameraStream = null;
+    $("cameraVideo").srcObject = null;
+    $("cameraModal").classList.add("hidden");
+  }
+
+  async function capturePhoto() {
+    const video = $("cameraVideo");
+    if (!video.videoWidth || !video.videoHeight) {
+      toast("The camera is not ready yet. Try again in a moment.");
+      return;
+    }
+    const canvas = document.createElement("canvas");
+    canvas.width = video.videoWidth;
+    canvas.height = video.videoHeight;
+    const context = canvas.getContext("2d");
+    if (!context) {
+      toast("Could not capture the photo. Try Choose File instead.");
+      return;
+    }
+    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.92));
+    if (!blob) {
+      toast("Could not capture the photo. Try again.");
+      return;
+    }
+    const file = new File([blob], "receipt-camera.jpg", { type: "image/jpeg" });
+    closeCamera();
+    await chooseFile(file);
   }
   function node(tag, className, text) {
     const element = document.createElement(tag);
@@ -228,6 +405,7 @@
     $("dateInput").value = state.date;
     setCurrency(state.currency);
     renderPeople(); renderItems(); renderTotals(); renderSummary();
+    updateReceiptNavigation();
   }
   function updateCharge(id, key) {
     const v = Number($(id).value);
@@ -290,6 +468,7 @@
       status(state.images.length > 1
         ? `Image ready. It will be automatically scanned in ${state.images.length} overlapping sections.`
         : "Image ready. Select “Scan receipt with AI” to extract items.");
+      updateReceiptNavigation();
     } catch (error) { toast(error.message || "Could not read the image."); }
   }
   function clearImage() {
@@ -299,8 +478,9 @@
     $("imagePreview").removeAttribute("src");
     $("imagePreviewWrap").classList.add("hidden");
     $("scanButton").disabled = true;
-    $("fileInput").value = ""; $("cameraInput").value = "";
+    $("fileInput").value = "";
     status("Your image is sent to Cloudflare AI for processing. It is not saved by this app.");
+    updateReceiptNavigation();
   }
   function parseReceipt(receipt) {
     resetReceipt();
@@ -328,6 +508,12 @@
     const url = endpoint();
     if (!url) { status("The receipt service is unavailable on this page. Reload and try again.", "error"); return; }
     if (!state.images.length) return;
+    // Check Access before sending the receipt. A signed-out Access gateway can
+    // reject the POST itself (often as 405), so do the interactive login first.
+    if (!await refreshAccessStatus()) {
+      promptForSignIn();
+      return;
+    }
     const button = $("scanButton");
     button.disabled = true; button.classList.add("loading");
     button.querySelector(".button-label").textContent = "Reading receipt…";
@@ -351,7 +537,15 @@
           method: "POST", headers, credentials: "include",
           body: JSON.stringify({ image: state.images[index], section: { index: sectionNumber, total: state.images.length } })
         });
-        const payload = await response.json().catch(() => ({}));
+        const contentType = response.headers.get("content-type") || "";
+        const isJson = /application\/json/i.test(contentType);
+        const payload = isJson ? await response.json().catch(() => ({})) : {};
+        if (response.status === 405 || response.redirected || !isJson ||
+            (response.status === 401 && /sign.?in|cloudflare access/i.test(payload.error || ""))) {
+          const authError = new Error("Sign in is required before the receipt can be scanned.");
+          authError.requiresSignIn = true;
+          throw authError;
+        }
         if (!response.ok) throw new Error(payload.error || `Receipt section ${sectionNumber} failed (${response.status}).`);
         const receipt = payload.receipt || payload;
         const sectionItems = Array.isArray(receipt.items) ? receipt.items : [];
@@ -406,6 +600,11 @@
         : "Receipt scanned. Verify the extracted amounts before splitting.", "success");
       toast("Receipt extracted. Review the items.");
     } catch (error) {
+      if (error.requiresSignIn) {
+        if (combined.items.length) parseReceipt(combined);
+        promptForSignIn();
+        return;
+      }
       if (combined.items.length) {
         // Keep all successfully processed sections available for editing.
         parseReceipt(combined);
@@ -461,14 +660,19 @@
   $("dropzone").addEventListener("click", () => $("fileInput").click());
   $("dropzone").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("fileInput").click(); } });
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
-  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
+  $("cameraButton").addEventListener("click", openCamera);
   $("fileInput").addEventListener("change", (e) => chooseFile(e.target.files?.[0]));
-  $("cameraInput").addEventListener("change", (e) => chooseFile(e.target.files?.[0]));
+  $("closeCameraButton").addEventListener("click", closeCamera);
+  $("cancelCameraButton").addEventListener("click", closeCamera);
+  $("capturePhotoButton").addEventListener("click", capturePhoto);
+  $("cameraModal").addEventListener("click", (e) => { if (e.target === $("cameraModal")) closeCamera(); });
   $("removeImageButton").addEventListener("click", clearImage);
   ["dragenter", "dragover"].forEach((name) => $("dropzone").addEventListener(name, (e) => { e.preventDefault(); $("dropzone").classList.add("dragover"); }));
   ["dragleave", "drop"].forEach((name) => $("dropzone").addEventListener(name, (e) => { e.preventDefault(); $("dropzone").classList.remove("dragover"); }));
   $("dropzone").addEventListener("drop", (e) => chooseFile(e.dataTransfer?.files?.[0]));
   $("scanButton").addEventListener("click", scanReceipt);
+  $("newReceiptButton").addEventListener("click", startNewReceipt);
+  $("backReceiptButton").addEventListener("click", restorePreviousReceipt);
   $("manualEntryButton").addEventListener("click", () => { resetReceipt(); addItem(); showEditor(); status("Manual entry mode. Add items and assign them to the group."); });
   $("addItemButton").addEventListener("click", () => { addItem(); renderItems(); renderSummary(); $("itemsList").lastElementChild?.querySelector(".item-name")?.focus(); });
   $("addPersonButton").addEventListener("click", addPerson);
@@ -490,7 +694,12 @@
     else sessionStorage.removeItem("receiptSplitterAccessCode");
     closeSettings(); toast("Settings saved.");
   });
-  document.addEventListener("keydown", (e) => { if (e.key === "Escape") closeSettings(); });
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") {
+      closeSettings();
+      closeCamera();
+    }
+  });
   setCurrency("CAD");
   const returnedFromAccess = new URLSearchParams(window.location.search).get("access") === "verified";
   if (returnedFromAccess) window.history.replaceState({}, "", window.location.pathname + window.location.hash);
