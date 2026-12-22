@@ -1352,6 +1352,7 @@
     });
     if (!state.items.length) addItem();
 
+    state.tip = Math.max(0, roundMoney(Number(receipt.tip || 0)));
     state.adjustment = roundMoney(Number(receipt.fees || 0) - Number(receipt.discounts || 0));
     state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
     state.currency = "CAD";
