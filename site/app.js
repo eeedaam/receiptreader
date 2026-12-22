@@ -1468,6 +1468,20 @@
     else toast("Could not access the clipboard. Check browser clipboard permissions.");
   }
 
+  function resetReceiptForManualEntry() {
+    if (state.workflowStarted || hasReceiptData()) return;
+    state.workflowStarted = true;
+    resetReceiptData();
+    addItem();
+    $("emptyState").classList.add("hidden");
+    $("receiptEditor").classList.remove("hidden");
+    renderAll();
+    status("Enter receipt details below. Tax is checked for each item by default.");
+    updateReceiptNavigation();
+    $("receiptEditor").scrollIntoView({ behavior: "smooth", block: "start" });
+    $("itemsList").querySelector(".item-name")?.focus({ preventScroll: true });
+  }
+
   function parseReceipt(receipt) {
     const previouslySelectedTip = selectedTipPercent;
     const previouslyEnteredCustomTip = $("customTipInput").value;
