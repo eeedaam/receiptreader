@@ -1,10 +1,10 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  // The API is routed under this same website origin so Access cookies remain first-party.
+  // The API has its own hostname so Cloudflare Access can protect it independently of Pages.
   localStorage.removeItem("receiptSplitterApiUrl");
   const state = {
-    apiUrl: window.location.origin,
+    apiUrl: window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "https://api.receipts.adamhare.ca",
     accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     people: ["You"], items: [], tax: 0, tip: 0, adjustment: 0,
@@ -36,8 +36,10 @@
     const signInLink = $("accessSignInLink");
     if (!statusNode || !signInLink) return;
     try {
-      const result = await fetch("/api/whoami", {
-        credentials: "same-origin",
+      const apiBase = endpoint();
+      if (!apiBase) throw new Error("API URL is not configured");
+      const result = await fetch(apiBase + "/api/whoami", {
+        credentials: "include",
         headers: { "Accept": "application/json" }
       });
       if (!result.ok) throw new Error("Not signed in");
@@ -346,7 +348,7 @@
           ? `AI is reading section ${sectionNumber} of ${state.images.length}…`
           : "AI is reading the receipt. This may take a little while.");
         const response = await fetch(url + "/api/receipt", {
-          method: "POST", headers, credentials: "same-origin",
+          method: "POST", headers, credentials: "include",
           body: JSON.stringify({ image: state.images[index], section: { index: sectionNumber, total: state.images.length } })
         });
         const payload = await response.json().catch(() => ({}));
