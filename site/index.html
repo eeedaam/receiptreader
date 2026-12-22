@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f5f1">
   <meta name="description" content="Calculate a tip and split a receipt between everyone at the table.">
   <title>Receipts</title>
-  <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./styles.css?v=20261222-2">
   <script src="./config.js"></script>
 </head>
 <body>
@@ -22,7 +22,7 @@
         <div class="section-heading">
           <div>
             <div class="step-label">STEP 01</div>
-            <h1 id="tipHeading">Calculate Tip</h1>
+            <h2 id="tipHeading">Calculate Tip</h2>
           </div>
         </div>
 
@@ -103,6 +103,7 @@
         </div>
 
         <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
+        <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
         <div class="upload-actions">
           <button class="secondary-button" id="cameraButton" type="button">
             <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 8.5A1.5 1.5 0 0 1 5.5 7h2l1.2-2h6.6l1.2 2h2A1.5 1.5 0 0 1 20 8.5v9a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 17.5v-9Z" stroke="currentColor" stroke-width="1.6"/><circle cx="12" cy="13" r="3.2" stroke="currentColor" stroke-width="1.6"/></svg>
@@ -194,21 +195,6 @@
     </main>
   </div>
 
-  <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-labelledby="cameraTitle">
-    <div class="modal-card camera-modal">
-      <div class="modal-heading">
-        <div><div class="step-label">CAMERA</div><h2 id="cameraTitle">Take a photo</h2></div>
-        <button id="closeCameraButton" class="icon-button" type="button" aria-label="Close camera">×</button>
-      </div>
-      <video id="cameraVideo" class="camera-video" autoplay playsinline></video>
-      <p>Position the receipt inside the frame, then capture the photo.</p>
-      <div class="modal-actions">
-        <button class="secondary-button" id="cancelCameraButton" type="button">Cancel</button>
-        <button class="primary-button" id="capturePhotoButton" type="button">Use photo</button>
-      </div>
-    </div>
-  </div>
-
   <div class="modal-backdrop auth-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="modal-card auth-modal">
       <div class="auth-spinner" aria-hidden="true"></div>
@@ -218,6 +204,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js"></script>
+  <script src="./app.js?v=20261222-2"></script>
 </body>
 </html>
