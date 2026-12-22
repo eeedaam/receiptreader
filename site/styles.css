@@ -187,3 +187,37 @@ input.error { border-color: #d33 !important; }
   .item-name, .item-qty, .item-price { font-size: 10px; }
   .manual-entry { flex-wrap: wrap; }
 }
+
+@media (max-width: 560px) {
+  .people-table-wrap { overflow: visible; }
+  .people-table { min-width: 0; display: block; border-spacing: 0; }
+  .people-table thead { display: none; }
+  .people-table tbody { display: block; }
+  .person-row {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+    gap: 8px 9px;
+    padding: 11px 0 3px;
+    margin-bottom: 4px;
+    border-top: 1px solid #eceee8;
+  }
+  .person-row td { display: block; min-width: 0; padding: 0; }
+  .person-row td::before {
+    display: block;
+    margin: 0 0 4px 2px;
+    color: #858b82;
+    font-size: 9px;
+    font-weight: 750;
+  }
+  .person-row td:nth-child(1) { grid-column: 1 / -1; }
+  .person-row td:nth-child(1)::before { content: "Name"; }
+  .person-row td:nth-child(2)::before { content: "Subtotal"; }
+  .person-row td:nth-child(3)::before { content: "Amount Paid"; }
+  .person-row td:nth-child(4)::before { content: "Amount Owing"; }
+  .person-row td:nth-child(5)::before { content: "Actions"; }
+  .transfer-row { display: block; }
+  .transfer-row td { display: block; padding: 0 0 7px; }
+  .person-actions { min-height: 35px; align-items: center; }
+  .delete-person-btn { min-height: 32px; padding: 4px 10px; }
+  .paid-full-btn { margin-top: 5px; }
+}
