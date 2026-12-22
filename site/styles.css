@@ -325,3 +325,39 @@ input.error { border-color: #d33 !important; }
   .item-tax-checkbox { width:13px; height:13px; }
   .item-person-tag { min-height:24px; }
 }
+
+
+/* Estimated total comparison and spreadsheet copy controls */
+.item-editor-actions {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:10px;
+  margin:2px 0 7px;
+}
+.item-editor-actions .add-item-button { margin:0; }
+.copy-items-button {
+  min-height:30px;
+  padding:0 10px;
+  font-size:10px;
+}
+.item-match-progress {
+  display:block;
+  width:100%;
+  min-height:26px;
+  margin:8px 0 12px;
+  background:#e7eae5;
+  border-radius:8px;
+}
+.item-match-progress.hidden { display:none; }
+.item-match-progress .progress-fill.green { background:linear-gradient(90deg,#4a8a61,#2f6b48); }
+.item-match-progress .progress-fill.red { background:linear-gradient(90deg,#f87171,#dc2626); }
+.item-match-progress .progress-text {
+  min-height:26px;
+  padding:5px 8px;
+  font-size:9px;
+}
+@media (max-width:560px) {
+  .item-editor-actions { align-items:center; }
+  .copy-items-button { min-height:32px; }
+}
