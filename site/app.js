@@ -8,7 +8,7 @@
     people: ["You"], items: [], tax: 0, tip: 0, adjustment: 0,
     extractedSubtotal: null, extractedTotal: null, notes: []
   };
-  const supportedCurrencies = ["CAD", "USD", "EUR", "GBP", "AUD"];
+  const supportedCurrencies = ["CAD"];
   const roundMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const toCents = (n) => Math.round(roundMoney(n) * 100);
   const itemTotal = (item) => roundMoney(item.quantity * item.unitPrice);
@@ -296,7 +296,8 @@
     state.adjustment = roundMoney(Number(receipt.fees || 0) - Number(receipt.discounts || 0));
     if (state.extractedTotal !== null) state.adjustment = roundMoney(state.adjustment + state.extractedTotal - total());
     state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
-    if (receipt.currency) setCurrency(receipt.currency);
+    // This app is configured for Canadian receipts; ignore AI currency guesses.
+    setCurrency("CAD");
     showEditor();
   }
   async function scanReceipt() {
@@ -454,7 +455,7 @@
   $("taxInput").addEventListener("change", () => updateCharge("taxInput", "tax"));
   $("tipInput").addEventListener("change", () => updateCharge("tipInput", "tip"));
   $("adjustmentInput").addEventListener("change", () => updateCharge("adjustmentInput", "adjustment"));
-  $("currencySelect").addEventListener("change", (e) => { setCurrency(e.target.value); renderTotals(); renderSummary(); });
+
   $("copyButton").addEventListener("click", copyBreakdown);
   $("settingsButton").addEventListener("click", openSettings);
   $("closeSettingsButton").addEventListener("click", closeSettings);
