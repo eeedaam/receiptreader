@@ -19,6 +19,8 @@
         <span>receipt<span class="brand-light">splitter</span></span>
       </a>
       <div class="topbar-right">
+        <span id="accessStatus" class="access-status" aria-live="polite">Checking sign-in…</span>
+        <a id="accessSignInLink" class="secondary-button access-sign-in" href="/api/auth" hidden>Sign in</a>
         <span class="privacy-note"><span class="privacy-dot"></span> No receipt storage</span>
         <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.7"/><path d="m19.4 13.9 1.1.8-1.1 1.9-1.3-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.4h-2.2l-.3-1.4a7.8 7.8 0 0 1-1.7 0l-.3 1.4H9.7l-.2-1.4a7.8 7.8 0 0 1-1.5-.9l-1.3.5-1.1-1.9 1.1-.8a7.4 7.4 0 0 1-.1-1.9l-1.2-.8 1.1-1.9 1.3.5a7.8 7.8 0 0 1 1.5-.9l.2-1.4h2.2l.3 1.4a7.8 7.8 0 0 1 1.7 0l.3-1.4h2.2l.2 1.4a7.8 7.8 0 0 1 1.5.9l1.3-.5 1.1 1.9-1.1.8a7.4 7.4 0 0 1 .1 1.9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" transform="translate(-1.2 -1)"/></svg>
@@ -139,11 +141,9 @@
   <div class="modal-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
     <div class="settings-modal">
       <div class="modal-heading"><div><div class="step-label">CONFIGURATION</div><h2 id="settingsTitle">Connection settings</h2></div><button id="closeSettingsButton" class="icon-button" type="button" aria-label="Close settings">×</button></div>
-      <label for="apiUrlInput">Cloudflare Worker URL</label>
-      <input id="apiUrlInput" type="url" placeholder="https://your-worker.workers.dev">
       <label for="accessCodeInput" class="access-code-label">Shared access code <span>(optional)</span></label>
       <input id="accessCodeInput" type="password" autocomplete="current-password" placeholder="Only needed if the Worker owner enabled it">
-      <p>The Worker URL is saved in this browser. The access code, when used, is kept only for this browser session.</p>
+      <p>Cloudflare sign-in is required for AI receipt scanning. This optional code is only needed if the Worker owner enabled it and is kept only for this browser session.</p>
       <div class="modal-actions"><button class="secondary-button" id="cancelSettingsButton" type="button">Cancel</button><button class="primary-button" id="saveSettingsButton" type="button">Save settings</button></div>
     </div>
   </div>
