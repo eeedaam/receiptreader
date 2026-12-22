@@ -3,6 +3,12 @@
   "name": "receiptreader",
   "main": "index.js",
   "workers_dev": true,
+  "routes": [
+    {
+      "pattern": "receipts.adamhare.ca/api/*",
+      "zone_name": "adamhare.ca"
+    }
+  ],
   "compatibility_date": "2026-12-20",
   "observability": {
     "enabled": true
