@@ -68,15 +68,15 @@
             <label for="billSubtotalInput">Subtotal (before tax &amp; tip)</label>
             <div class="input-wrapper">
               <span class="currency-symbol">$</span>
-              <input type="text" id="billSubtotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99" readonly>
+              <input type="text" id="billSubtotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99">
             </div>
             <div class="error-message" id="billSubtotalError"></div>
           </div>
           <div class="input-group">
-            <label for="billTotalInput">Total (including tax, before tip)</label>
+            <label for="billTotalInput">Est. Total (inc. tax, before tip)</label>
             <div class="input-wrapper">
               <span class="currency-symbol">$</span>
-              <input type="text" id="billTotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99" readonly>
+              <input type="text" id="billTotalInput" inputmode="decimal" placeholder="0.00" autocomplete="off" data-max="9999.99">
             </div>
             <div class="error-message" id="billTotalError"></div>
           </div>
@@ -139,7 +139,14 @@
           </div>
           <div class="items-header"><span>ITEM</span><span>QTY</span><span>PRICE</span><span>TAX</span><span></span></div>
           <div id="itemsList" class="items-list"></div>
-          <button id="addItemButton" class="add-item-button" type="button"><span>＋</span> Add item</button>
+          <div id="itemsMatchProgressTrack" class="progress-track item-match-progress hidden">
+            <div class="progress-clip"><div class="progress-fill" id="itemsMatchProgressFill"></div></div>
+            <div class="progress-text" id="itemsMatchProgressText"></div>
+          </div>
+          <div class="item-editor-actions">
+            <button id="addItemButton" class="add-item-button" type="button"><span>＋</span> Add item</button>
+            <button id="copyItemsButton" class="secondary-button copy-items-button" type="button" disabled>Copy items</button>
+          </div>
           <div class="receipt-totals">
             <div class="total-line"><span>Items subtotal</span><strong id="itemsSubtotal">$0.00</strong></div>
             <div class="total-line editable-total"><label for="taxInput">Tax</label><div class="money-input"><span id="currencySymbol">$</span><input id="taxInput" type="text" value="0.00" inputmode="decimal" readonly></div></div>
