@@ -105,29 +105,21 @@ npx wrangler dev --config worker/wrangler.jsonc
 
 **Note:** Workers AI has no local model simulator. Local Worker development still sends inference requests to Cloudflare and consumes the account's Workers AI allocation.
 
-## 4. Connect the GitHub Pages frontend
+## 4. Connect the Cloudflare Pages frontend
 
-The frontend is already configured to call:
+The frontend uses the website's own origin as its API base URL. The Worker route in `worker/wrangler.jsonc` maps:
 
 ```text
-https://receiptreader.hi-my-name-is-adam1.workers.dev
+https://receipts.adamhare.ca/api/*
 ```
 
-The URL is set in `site/config.js`. Change it there only if you rename or replace your Cloudflare Worker.
+to the `receiptreader` Worker. Cloudflare Pages continues serving the rest of the website. Keeping the browser and API on the same origin lets the browser send the Cloudflare Access session cookie without cross-origin CORS preflight requests.
 
-Commit and push the files to the `main` branch of the GitHub repository.
-
-In the repository settings:
-
-1. Open **Settings → Pages**.
-2. Set the build/deployment source to **GitHub Actions**.
-3. Push to `main` (or run the **Deploy GitHub Pages** workflow manually).
-
-The included workflow publishes only the `site/` folder, so the Worker source and configuration are not part of the Pages website.
+Deploy the `site/` directory through the Cloudflare Pages project and deploy the Worker using the Cloudflare Workers Build settings in section 3. Do not change the API back to the separate `workers.dev` hostname in `site/config.js`.
 
 ## 5. Use the app
 
-1. Open the GitHub Pages URL.
+1. Open `https://receipts.adamhare.ca`.
 2. Upload a JPG, PNG, or WebP receipt photo, or use **Take photo** on a phone.
 3. Select **Scan receipt with AI**.
 4. Review the extracted merchant, date, item names, quantities, and prices. Correct anything the model misread.
@@ -136,7 +128,7 @@ The included workflow publishes only the `site/` folder, so the Worker source an
 7. Check tax, tip, fees/discounts, and the final totals.
 8. Copy the breakdown to send to the group.
 
-The app defaults to CAD. You can change the currency in the receipt editor. The split is not considered complete while any item remains unassigned; the app displays a warning and the value of unassigned items.
+The app uses CAD. The split is not considered complete while any item remains unassigned; the app displays a warning and the value of unassigned items.
 
 ## How the calculation works
 
@@ -150,7 +142,7 @@ The app defaults to CAD. You can change the currency in the receipt editor. The 
 - Receipt images are prepared in the browser, preserving their readable width. Long, narrow receipts are automatically split into overlapping sections and sent to the Worker one at a time; short images are sent as a single section. Overlap helps keep item descriptions and prices together at crop boundaries, and matching items repeated across adjacent sections are deduplicated. Images and extracted data remain in browser memory only; image sections are sent to your Cloudflare Worker over HTTPS for AI processing.
 - This project does not upload receipts to a database or object store and does not save receipt data to local storage. Refreshing or closing the page clears the in-memory receipt.
 - The image is processed by Cloudflare Workers AI. This is not on-device AI. Cloudflare's model listing marks the selected Llama Vision model as **zero data retention**, but review Cloudflare's [Workers AI data usage documentation](https://developers.cloudflare.com/workers-ai/platform/data-usage/) and the model licence before sending sensitive receipts.
-- The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. **CORS is not authentication**: a determined person can call a public Worker outside a browser. For a public app, monitor usage, keep the rate limit conservative, and consider adding Cloudflare Turnstile or an authenticated access layer.
+- The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. It also requires a verified Cloudflare Access identity (`ctx.access.getIdentity()`) before processing a receipt. Configure Worker-level Access for **All traffic** and attach the reusable allow policy containing only the exact approved email addresses. Use One-time PIN as the login method. Do not leave a broad email-domain or Everyone policy attached. CORS is not authentication; the Worker performs its own Access identity check before calling Workers AI.
 - Never put a Cloudflare API token or other secret in `site/`. The frontend is public by design.
 
 ## Free-tier note
