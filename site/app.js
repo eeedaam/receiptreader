@@ -12,6 +12,7 @@
     authenticated: null,
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
+    manualEstimateSubtotal: null, manualEstimateTotal: null,
     extractedSubtotal: null, extractedTax: null, extractedTotal: null, notes: []
   };
 
@@ -245,6 +246,8 @@
     state.tax = 0;
     state.tip = 0;
     state.adjustment = 0;
+    state.manualEstimateSubtotal = null;
+    state.manualEstimateTotal = null;
     state.extractedSubtotal = null;
     state.extractedTax = null;
     state.extractedTotal = null;
@@ -300,6 +303,8 @@
       currency: state.currency,
       items: state.items.map((item) => ({ ...item, assignedTo: [...(item.assignedTo || [])] })),
       tax: state.tax,
+      manualEstimateSubtotal: state.manualEstimateSubtotal,
+      manualEstimateTotal: state.manualEstimateTotal,
       extractedTax: state.extractedTax,
       tip: state.tip,
       adjustment: state.adjustment,
@@ -324,6 +329,8 @@
     setInputValue($("billSubtotalInput"), "");
     setInputValue($("billTotalInput"), "");
     setInputValue($("customTipInput"), "");
+    state.manualEstimateSubtotal = null;
+    state.manualEstimateTotal = null;
     document.querySelectorAll(".tip-box").forEach((box) => box.classList.remove("selected"));
     document.querySelector(".tips-grid").classList.remove("custom-active");
     $("tipPercent").textContent = "0.00%";
@@ -382,6 +389,8 @@
     state.currency = snapshot.currency;
     state.items = snapshot.items.map((item) => ({ ...item, assignedTo: [...(item.assignedTo || [])] }));
     state.tax = snapshot.tax;
+    state.manualEstimateSubtotal = snapshot.manualEstimateSubtotal ?? null;
+    state.manualEstimateTotal = snapshot.manualEstimateTotal ?? null;
     state.extractedTax = snapshot.extractedTax;
     state.tip = snapshot.tip;
     state.adjustment = snapshot.adjustment;
@@ -514,6 +523,11 @@
       name.value = item.name;
       name.maxLength = 160;
       name.setAttribute("aria-label", "Item name");
+      name.addEventListener("input", () => {
+        item.name = name.value;
+        syncBillCalculatorFromReceipt();
+        updateItemEstimateProgress();
+      });
       name.addEventListener("change", () => {
         item.name = name.value.trim() || "Unnamed item";
         renderTotals();
@@ -623,10 +637,69 @@
     });
   }
 
+  function hasEnteredItems() {
+    return state.items.some((item) => {
+      const name = String(item.name || "").trim();
+      return itemTotal(item) > 0 || (name !== "" && name.toLowerCase() !== "new item");
+    });
+  }
+
+  function getItemsTotalIncludingTaxCents() {
+    return state.items.reduce((sum, item) => sum + toCents(itemTotal(item)) + itemTaxCents(item), 0);
+  }
+
+  function updateItemEstimateProgress() {
+    const track = $("itemsMatchProgressTrack");
+    const hasEstimate = state.manualEstimateTotal !== null;
+    const hasItems = hasEnteredItems();
+    $("copyItemsButton").disabled = !hasItems;
+    if (!hasEstimate || !hasItems) {
+      track.classList.add("hidden");
+      return;
+    }
+
+    track.classList.remove("hidden");
+    const expectedCents = toCents(state.manualEstimateTotal);
+    const actualCents = getItemsTotalIncludingTaxCents();
+    const fill = $("itemsMatchProgressFill");
+    const text = $("itemsMatchProgressText");
+    const percentage = expectedCents > 0 ? Math.min(100, actualCents / expectedCents * 100) : 0;
+    fill.style.width = percentage + "%";
+
+    if (actualCents === expectedCents) {
+      fill.className = "progress-fill green";
+      text.textContent = "✓ Item total (including tax) matches estimated total: $" + formatNumber(actualCents / 100);
+    } else {
+      fill.className = "progress-fill red";
+      text.textContent = actualCents > expectedCents
+        ? "Items are over estimated total by $" + formatNumber((actualCents - expectedCents) / 100) +
+          " ($" + formatNumber(actualCents / 100) + " of $" + formatNumber(expectedCents / 100) + ")"
+        : "Item total (including tax): $" + formatNumber(actualCents / 100) +
+          " of estimated $" + formatNumber(expectedCents / 100);
+    }
+  }
+
   function syncBillCalculatorFromReceipt() {
-    const billSubtotal = subtotal() || (state.extractedSubtotal !== null ? state.extractedSubtotal : 0);
-    setInputValue($("billSubtotalInput"), formatNumber(billSubtotal));
-    setInputValue($("billTotalInput"), formatNumber(billSubtotal + state.tax));
+    const subtotalInput = $("billSubtotalInput");
+    const totalInput = $("billTotalInput");
+    const hasItems = hasEnteredItems();
+
+    if (state.manualEstimateTotal !== null) {
+      // Keep a manually entered estimate unchanged while Step 03 items are added.
+      subtotalInput.readOnly = hasItems;
+      totalInput.readOnly = hasItems;
+    } else if (hasItems) {
+      const billSubtotal = subtotal();
+      setInputValue(subtotalInput, formatNumber(billSubtotal));
+      setInputValue(totalInput, formatNumber(billSubtotal + state.tax));
+      subtotalInput.readOnly = true;
+      totalInput.readOnly = true;
+    } else {
+      subtotalInput.readOnly = false;
+      totalInput.readOnly = false;
+    }
+
+    updateItemEstimateProgress();
     updateTipDisplay();
   }
 
@@ -694,12 +767,27 @@
     display.classList.add("show");
   }
 
+  function getCurrentTotalBeforeTip() {
+    if (state.manualEstimateTotal !== null) {
+      return roundMoney(state.manualEstimateTotal + state.adjustment);
+    }
+    if (hasEnteredItems()) {
+      return roundMoney(subtotal() + state.tax + state.adjustment);
+    }
+    const enteredSubtotal = parseMoney($("billSubtotalInput").value);
+    const enteredTotal = parseMoney($("billTotalInput").value);
+    if (enteredTotal > 0) return roundMoney(enteredTotal + state.adjustment);
+    return enteredSubtotal > 0
+      ? roundMoney(enteredSubtotal * HST_RATE + state.adjustment)
+      : 0;
+  }
+
   function getCurrentTotalPaid() {
-    const billSubtotal = subtotal() > 0 ? subtotal() : parseMoney($("billSubtotalInput").value);
-    if (billSubtotal <= 0) return null;
+    const beforeTip = getCurrentTotalBeforeTip();
+    if (beforeTip <= 0) return null;
     return {
-      amount: roundMoney(billSubtotal + state.tax + state.tip + state.adjustment),
-      source: "Receipt total"
+      amount: roundMoney(beforeTip + state.tip),
+      source: state.manualEstimateTotal !== null ? "Estimated total" : "Receipt total"
     };
   }
 
@@ -707,7 +795,7 @@
     const billSubtotal = parseMoney($("billSubtotalInput").value);
     [10, 12, 15, 18].forEach((percent) => {
       const tipAmount = roundMoney(billSubtotal * (percent / 100));
-      const totalPaid = roundMoney(billSubtotal + state.tax + state.adjustment + tipAmount);
+      const totalPaid = roundMoney(getCurrentTotalBeforeTip() + tipAmount);
       $("tip" + percent + "-amount").textContent = "($" + formatNumber(tipAmount) + ")";
       $("tip" + percent + "-total").textContent = "$" + formatNumber(totalPaid);
     });
@@ -740,9 +828,19 @@
     const validation = validateAmount(input.value, MAX_SUBTOTAL);
     setError(input, $("billSubtotalError"), validation.valid ? null : validation.message);
     if (!validation.valid) return;
-    setInputValue($("billTotalInput"), input.value === "" ? "" : (validation.value * HST_RATE).toFixed(2));
+
+    if (input.value === "") {
+      state.manualEstimateSubtotal = null;
+      state.manualEstimateTotal = null;
+      setInputValue($("billTotalInput"), "");
+    } else {
+      state.manualEstimateSubtotal = roundMoney(validation.value);
+      state.manualEstimateTotal = roundMoney(state.manualEstimateSubtotal * HST_RATE);
+      setInputValue($("billTotalInput"), formatNumber(state.manualEstimateTotal));
+    }
     updateTipDisplay();
     updateSplitBill();
+    updateItemEstimateProgress();
   }
 
   function handleBillTotalInput() {
@@ -751,9 +849,19 @@
     const validation = validateAmount(input.value, MAX_AMOUNT);
     setError(input, $("billTotalError"), validation.valid ? null : validation.message);
     if (!validation.valid) return;
-    setInputValue($("billSubtotalInput"), input.value === "" ? "" : (validation.value / HST_RATE).toFixed(2));
+
+    if (input.value === "") {
+      state.manualEstimateSubtotal = null;
+      state.manualEstimateTotal = null;
+      setInputValue($("billSubtotalInput"), "");
+    } else {
+      state.manualEstimateTotal = roundMoney(validation.value);
+      state.manualEstimateSubtotal = roundMoney(state.manualEstimateTotal / HST_RATE);
+      setInputValue($("billSubtotalInput"), formatNumber(state.manualEstimateSubtotal));
+    }
     updateTipDisplay();
     updateSplitBill();
+    updateItemEstimateProgress();
   }
 
   function handleCustomTipInput() {
@@ -1307,24 +1415,67 @@
     row?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
-  function resetReceiptForManualEntry() {
-    if (state.workflowStarted || hasReceiptData()) return;
-    state.workflowStarted = true;
-    resetReceiptData();
-    addItem();
-    $("emptyState").classList.add("hidden");
-    $("receiptEditor").classList.remove("hidden");
-    renderAll();
-    status("Enter receipt details below. Tax is checked for each item by default.");
-    updateReceiptNavigation();
-    $("receiptEditor").scrollIntoView({ behavior: "smooth", block: "start" });
-    $("itemsList").querySelector(".item-name")?.focus({ preventScroll: true });
+  function buildItemListForCopy() {
+    const items = state.items.filter((item) => {
+      const name = String(item.name || "").trim();
+      return itemTotal(item) > 0 || (name !== "" && name.toLowerCase() !== "new item");
+    });
+    if (!items.length) return "";
+    const store = String(state.merchant || "").replace(/[\t\r\n]+/g, " ").trim();
+    const rows = [["Store / Item / Quantity", "Item total (including tax)"]];
+    let totalCents = 0;
+    items.forEach((item) => {
+      const name = String(item.name || "Item").replace(/[\t\r\n]+/g, " ").trim();
+      const label = [store, name, "Qty: " + item.quantity].filter(Boolean).join(" - ");
+      const lineCents = toCents(itemTotal(item)) + itemTaxCents(item);
+      totalCents += lineCents;
+      rows.push([label, "$" + formatNumber(lineCents / 100)]);
+    });
+    rows.push(["Items total (including tax)", "$" + formatNumber(totalCents / 100)]);
+    return rows.map((row) => row.join("\t")).join("\n");
+  }
+
+  async function copyItemListToClipboard() {
+    const text = buildItemListForCopy();
+    if (!text) {
+      toast("Add at least one item before copying.");
+      return;
+    }
+
+    let copied = false;
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(text);
+        copied = true;
+      }
+    } catch (_) {}
+
+    if (!copied) {
+      const textarea = document.createElement("textarea");
+      textarea.value = text;
+      textarea.setAttribute("readonly", "");
+      textarea.style.position = "fixed";
+      textarea.style.opacity = "0";
+      document.body.append(textarea);
+      textarea.select();
+      try { copied = document.execCommand("copy"); } catch (_) { copied = false; }
+      textarea.remove();
+    }
+
+    if (copied) toast("Copied " + state.items.filter((item) => itemTotal(item) > 0 ||
+      (String(item.name || "").trim() && String(item.name).trim().toLowerCase() !== "new item")).length +
+      " items. Paste into Excel.");
+    else toast("Could not access the clipboard. Check browser clipboard permissions.");
   }
 
   function parseReceipt(receipt) {
     const previouslySelectedTip = selectedTipPercent;
     const previouslyEnteredCustomTip = $("customTipInput").value;
+    const previouslyEnteredEstimate = state.manualEstimateTotal;
+    const previouslyEnteredEstimateSubtotal = state.manualEstimateSubtotal;
     resetReceiptData();
+    state.manualEstimateTotal = previouslyEnteredEstimate;
+    state.manualEstimateSubtotal = previouslyEnteredEstimateSubtotal;
     state.workflowStarted = true;
     state.merchant = receipt.merchant || "";
     state.date = receipt.date || "";
@@ -1543,6 +1694,7 @@
   $("newReceiptButton").addEventListener("click", startNewReceipt);
   $("backReceiptButton").addEventListener("click", restorePreviousReceipt);
   $("manualEntryButton").addEventListener("click", resetReceiptForManualEntry);
+  $("copyItemsButton").addEventListener("click", copyItemListToClipboard);
   $("addItemButton").addEventListener("click", () => {
     addItem();
     renderItems();
