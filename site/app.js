@@ -37,7 +37,8 @@
   }
   function setCurrency(value) {
     state.currency = supportedCurrencies.includes(value) ? value : "CAD";
-    $("currencySelect").value = state.currency;
+    const currencyControl = $("currencySelect");
+    if (currencyControl) currencyControl.value = state.currency;
     ["currencySymbol", "currencySymbolTip", "currencySymbolAdj"].forEach((id) => $(id).textContent = symbol());
   }
   function addItem(data = {}) {
