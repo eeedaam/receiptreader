@@ -1257,6 +1257,9 @@
   }
 
   function parseReceipt(receipt) {
+    // Preserve a tip the user already calculated in Step 01 before uploading.
+    const previouslySelectedTip = selectedTipPercent;
+    const previouslyEnteredCustomTip = $("customTipInput").value;
     resetReceiptData();
     state.merchant = receipt.merchant || "";
     state.date = receipt.date || "";
@@ -1281,9 +1284,16 @@
     state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
     state.currency = "CAD";
 
-    setInputValue($("customTipInput"), state.tip > 0 ? state.tip.toFixed(2) : "");
-    selectedTipPercent = null;
-    document.querySelectorAll(".tip-box").forEach((box) => box.classList.remove("selected"));
+    if (previouslySelectedTip !== null || parseMoney(previouslyEnteredCustomTip) > 0) {
+      selectedTipPercent = previouslySelectedTip;
+      setInputValue($("customTipInput"), previouslyEnteredCustomTip);
+    } else {
+      selectedTipPercent = null;
+      setInputValue($("customTipInput"), state.tip > 0 ? state.tip.toFixed(2) : "");
+    }
+    document.querySelectorAll(".tip-box").forEach((box) => {
+      box.classList.toggle("selected", Number(box.dataset.percent) === selectedTipPercent);
+    });
     $("emptyState").classList.add("hidden");
     $("receiptEditor").classList.remove("hidden");
     renderAll();
