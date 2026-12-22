@@ -20,7 +20,7 @@
       </a>
       <div class="topbar-right">
         <span id="accessStatus" class="access-status" aria-live="polite">Checking sign-in…</span>
-        <a id="accessSignInLink" class="secondary-button access-sign-in" href="https://api.receipts.adamhare.ca/api/auth" hidden>Sign in</a>
+        <a id="accessSignInLink" class="secondary-button access-sign-in" href="https://api.receipts.adamhare.ca/api/auth" target="_blank" rel="noopener noreferrer" hidden>Sign in</a>
         <span class="privacy-note"><span class="privacy-dot"></span> No receipt storage</span>
         <button class="icon-button" id="settingsButton" type="button" aria-label="Settings" title="Settings">
           <svg viewBox="0 0 24 24" fill="none"><path d="M12 15.2a3.2 3.2 0 1 0 0-6.4 3.2 3.2 0 0 0 0 6.4Z" stroke="currentColor" stroke-width="1.7"/><path d="m19.4 13.9 1.1.8-1.1 1.9-1.3-.5a7.8 7.8 0 0 1-1.5.9l-.2 1.4h-2.2l-.3-1.4a7.8 7.8 0 0 1-1.7 0l-.3 1.4H9.7l-.2-1.4a7.8 7.8 0 0 1-1.5-.9l-1.3.5-1.1-1.9 1.1-.8a7.4 7.4 0 0 1-.1-1.9l-1.2-.8 1.1-1.9 1.3.5a7.8 7.8 0 0 1 1.5-.9l.2-1.4h2.2l.3 1.4a7.8 7.8 0 0 1 1.7 0l.3-1.4h2.2l.2 1.4a7.8 7.8 0 0 1 1.5.9l1.3-.5 1.1 1.9-1.1.8a7.4 7.4 0 0 1 .1 1.9Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" transform="translate(-1.2 -1)"/></svg>
@@ -53,7 +53,6 @@
             <p>or <span class="browse-link">browse files</span></p>
             <span class="file-types">JPG, PNG or WEBP · max 10 MB</span>
             <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" hidden>
-            <input id="cameraInput" type="file" accept="image/*" capture="environment" hidden>
           </div>
           <div class="upload-actions">
             <button class="secondary-button" id="cameraButton" type="button">
@@ -86,7 +85,11 @@
               <div class="step-label">STEP 02</div>
               <h2>Review items</h2>
             </div>
-            <span class="step-number">02</span>
+            <div class="receipt-heading-actions">
+              <button id="backReceiptButton" class="text-button back-receipt-button hidden" type="button">↶ Back</button>
+              <button id="newReceiptButton" class="secondary-button new-receipt-button hidden" type="button">New receipt →</button>
+              <span class="step-number">02</span>
+            </div>
           </div>
           <div id="emptyState" class="empty-state">
             <div class="empty-illustration">
@@ -145,6 +148,20 @@
       <input id="accessCodeInput" type="password" autocomplete="current-password" placeholder="Only needed if the Worker owner enabled it">
       <p>Cloudflare sign-in is required for AI receipt scanning. This optional code is only needed if the Worker owner enabled it and is kept only for this browser session.</p>
       <div class="modal-actions"><button class="secondary-button" id="cancelSettingsButton" type="button">Cancel</button><button class="primary-button" id="saveSettingsButton" type="button">Save settings</button></div>
+    </div>
+  </div>
+  <div class="modal-backdrop hidden" id="cameraModal" role="dialog" aria-modal="true" aria-labelledby="cameraTitle">
+    <div class="settings-modal camera-modal">
+      <div class="modal-heading">
+        <div><div class="step-label">CAMERA</div><h2 id="cameraTitle">Take a photo</h2></div>
+        <button id="closeCameraButton" class="icon-button" type="button" aria-label="Close camera">×</button>
+      </div>
+      <video id="cameraVideo" class="camera-video" autoplay playsinline></video>
+      <p>Position the receipt inside the frame, then capture the photo.</p>
+      <div class="modal-actions">
+        <button class="secondary-button" id="cancelCameraButton" type="button">Cancel</button>
+        <button class="primary-button" id="capturePhotoButton" type="button">Use photo</button>
+      </div>
     </div>
   </div>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
