@@ -2,22 +2,20 @@
 
 A small, standalone receipt scanner and itemized bill splitter.
 
-- **Frontend:** plain HTML, CSS, and JavaScript, hosted on GitHub Pages.
+- **Frontend:** plain HTML, CSS, and JavaScript, hosted on Cloudflare Pages at `https://receipts.adamhare.ca`.
+- **Backend API:** a Cloudflare Worker on the custom domain `https://api.receipts.adamhare.ca`.
 - **Receipt extraction:** Cloudflare Workers AI using `@cf/meta/llama-3.2-11b-vision-instruct`.
-- **Backend:** one Cloudflare Worker; no database, file bucket, user account, framework, or build step.
-- **Splitting:** assign items to one or more people; item prices are split equally among selected people. Tax, tip, and fees/discounts are distributed proportionally by each person's item share, with cent-level rounding reconciliation.
-- **Storage:** receipt images and extracted receipt data are held in browser memory only. The Worker does not write them to storage. The Worker URL setting is saved in browser local storage.
+- **Storage:** receipt images and extracted receipt data are held in browser memory only. The Worker does not write them to storage.
 
 ## Project structure
 
 ```text
 receipt-splitter/
-├── .github/workflows/pages.yml   # Deploys only /site to GitHub Pages
 ├── site/
 │   ├── index.html
 │   ├── styles.css
 │   ├── app.js
-│   └── config.js                 # Worker URL for the website
+│   └── config.js                 # API hostname used by the frontend
 ├── worker/
 │   ├── index.js                  # Cloudflare Worker API
 │   └── wrangler.jsonc            # Workers AI and rate-limit bindings
@@ -41,17 +39,13 @@ receipt-splitter/
 
 ## 2. Configure the Worker
 
-Edit `worker/wrangler.jsonc` and replace:
+The frontend is served from `https://receipts.adamhare.ca`. Set the Worker’s `ALLOWED_ORIGINS` variable in `worker/wrangler.jsonc` to that exact website origin:
 
 ```jsonc
-"ALLOWED_ORIGINS": "https://YOUR-GITHUB-USERNAME.github.io"
+"ALLOWED_ORIGINS": "https://receipts.adamhare.ca"
 ```
 
-with the origin for your GitHub Pages site. For a project page such as `https://myname.github.io/receipt-splitter/`, the origin is just `https://myname.github.io` (do not add the repository path). You can add multiple origins separated by commas, for example:
-
-```jsonc
-"ALLOWED_ORIGINS": "https://myname.github.io,http://localhost:5500"
-```
+Do not add the API hostname to this list. Browser requests originate from the website hostname, while the API is hosted separately.
 
 The Worker also has a rate-limit binding configured for **8 receipt scans per minute per client IP, per Cloudflare location**. Cloudflare documents these limits as approximate and location-local, not a guaranteed global quota. The request limit is separate from Workers AI's daily free allocation. People sharing the same public IP may share this limit.
 
@@ -61,11 +55,15 @@ For a private group, you can additionally enable a shared access code. After the
 npx wrangler secret put APP_PASSWORD --config worker/wrangler.jsonc
 ```
 
-Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it once per browser session under the gear icon → **Connection settings**. The value is sent in a request header over HTTPS and is not saved in the site's source code. To disable this requirement, remove the secret with `npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc`.
+Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it under the gear icon → **Connection settings**. The value is sent in a request header over HTTPS and is kept only for the current browser session. To disable this requirement, remove the secret with:
 
-## 3. Deploy the Worker from Cloudflare Workers Builds
+```bash
+npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc
+```
 
-This repository keeps the Worker source under `worker/`, while `package.json` is at the repository root. In your Cloudflare dashboard, open **Workers & Pages → receiptreader → Settings → Build** and use:
+## 3. Deploy the Worker
+
+This repository keeps the Worker source under `worker/`, while `package.json` is at the repository root. In the Cloudflare dashboard, open **Workers & Pages → receiptreader → Settings → Build** and use:
 
 | Setting | Value |
 |---|---|
@@ -73,33 +71,29 @@ This repository keeps the Worker source under `worker/`, while `package.json` is
 | Build command | Leave blank |
 | Deploy command | `npx wrangler deploy --config worker/wrangler.jsonc` |
 
-Save the settings and retry the build. The explicit `--config` path is important: the Wrangler file is not in the repository root. Cloudflare's default `npx wrangler deploy` would not select this nested configuration.
+The explicit `--config` path is important because the Wrangler file is not in the repository root.
 
-The Worker name shown in the Cloudflare dashboard should be `receiptreader`. The deployed URL for this setup is:
+The Worker’s custom domain is:
 
 ```text
-https://receiptreader.hi-my-name-is-adam1.workers.dev
+https://api.receipts.adamhare.ca
 ```
 
-After deployment, verify that the Worker responds by opening:
+The custom domain is managed under **Workers & Pages → receiptreader → Domains**. Keep it attached to the `receiptreader` Worker. The Wrangler configuration sets `workers_dev` to `false`; use the custom domain rather than a `workers.dev` address.
+
+After deployment, verify the Worker by opening:
 
 ```text
-https://receiptreader.hi-my-name-is-adam1.workers.dev/health
+https://api.receipts.adamhare.ca/health
 ```
 
 The expected response contains `"ok": true` and the model name.
 
-Alternatively, for local development or a manual CLI deployment, run these commands from the repository root:
+For local development, run these commands from the repository root:
 
 ```bash
 npm install
 npx wrangler login
-npx wrangler deploy --config worker/wrangler.jsonc
-```
-
-For local development, run:
-
-```bash
 npx wrangler dev --config worker/wrangler.jsonc
 ```
 
@@ -107,26 +101,32 @@ npx wrangler dev --config worker/wrangler.jsonc
 
 ## 4. Connect the Cloudflare Pages frontend
 
-The frontend uses the website's own origin as its API base URL. The Worker route in `worker/wrangler.jsonc` maps:
+The application uses two hostnames:
 
-```text
-https://receipts.adamhare.ca/api/*
-```
+| Purpose | Hostname | Cloudflare service |
+|---|---|---|
+| Website | `receipts.adamhare.ca` | Cloudflare Pages project `receiptreader-site` |
+| API | `api.receipts.adamhare.ca` | Cloudflare Worker `receiptreader` |
 
-to the `receiptreader` Worker. Cloudflare Pages continues serving the rest of the website. Keeping the browser and API on the same origin lets the browser send the Cloudflare Access session cookie without cross-origin CORS preflight requests.
+The API URL is set in `site/config.js`. The frontend sends requests to the API hostname and includes browser credentials so Cloudflare Access can identify the signed-in user.
 
-Deploy the `site/` directory through the Cloudflare Pages project and deploy the Worker using the Cloudflare Workers Build settings in section 3. Do not change the API back to the separate `workers.dev` hostname in `site/config.js`.
+The Worker’s CORS allowlist must contain the exact website origin, `https://receipts.adamhare.ca`. Credentialed CORS responses must return that specific origin and `Access-Control-Allow-Credentials: true`; do not use a wildcard origin with credentials.
+
+Protect the Worker with Cloudflare Access. Configure Worker-level Access for **All traffic** and attach the policy containing only the exact approved email addresses. Use the login methods configured for the application, such as One-time PIN or passkeys. Do not leave a broad email-domain or Everyone policy attached. The Access application must include the `receiptreader` Worker destination. The Access CORS setting **Bypass OPTIONS requests to origin** should be enabled so browser preflight requests can reach the Worker.
+
+The website remains on its Cloudflare Pages custom domain. The API remains on its separate Worker custom domain; no Pages path route is needed for the API.
 
 ## 5. Use the app
 
 1. Open `https://receipts.adamhare.ca`.
-2. Upload a JPG, PNG, or WebP receipt photo, or use **Take photo** on a phone.
-3. Select **Scan receipt with AI**.
-4. Review the extracted merchant, date, item names, quantities, and prices. Correct anything the model misread.
-5. Add the people in the group.
-6. Tap names under each item to assign it to the people who shared it.
-7. Check tax, tip, fees/discounts, and the final totals.
-8. Copy the breakdown to send to the group.
+2. Select **Sign in** and complete Cloudflare Access authentication using an allowlisted email address.
+3. Upload a JPG, PNG, or WebP receipt photo, or use **Take photo** on a phone.
+4. Select **Scan receipt with AI**.
+5. Review the extracted merchant, date, item names, quantities, and prices. Correct anything the model misread.
+6. Add the people in the group.
+7. Tap names under each item to assign it to the people who shared it.
+8. Check tax, tip, fees/discounts, and the final totals.
+9. Copy the breakdown to send to the group.
 
 The app uses CAD. The split is not considered complete while any item remains unassigned; the app displays a warning and the value of unassigned items.
 
@@ -142,7 +142,7 @@ The app uses CAD. The split is not considered complete while any item remains un
 - Receipt images are prepared in the browser, preserving their readable width. Long, narrow receipts are automatically split into overlapping sections and sent to the Worker one at a time; short images are sent as a single section. Overlap helps keep item descriptions and prices together at crop boundaries, and matching items repeated across adjacent sections are deduplicated. Images and extracted data remain in browser memory only; image sections are sent to your Cloudflare Worker over HTTPS for AI processing.
 - This project does not upload receipts to a database or object store and does not save receipt data to local storage. Refreshing or closing the page clears the in-memory receipt.
 - The image is processed by Cloudflare Workers AI. This is not on-device AI. Cloudflare's model listing marks the selected Llama Vision model as **zero data retention**, but review Cloudflare's [Workers AI data usage documentation](https://developers.cloudflare.com/workers-ai/platform/data-usage/) and the model licence before sending sensitive receipts.
-- The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. It also requires a verified Cloudflare Access identity (`ctx.access.getIdentity()`) before processing a receipt. Configure Worker-level Access for **All traffic** and attach the reusable allow policy containing only the exact approved email addresses. Use One-time PIN as the login method. Do not leave a broad email-domain or Everyone policy attached. CORS is not authentication; the Worker performs its own Access identity check before calling Workers AI.
+- The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. It also requires a verified Cloudflare Access identity (`ctx.access.getIdentity()`) before processing a receipt. CORS is not authentication; the Worker performs its own Access identity check before calling Workers AI.
 - Never put a Cloudflare API token or other secret in `site/`. The frontend is public by design.
 
 ## Free-tier note
@@ -153,8 +153,9 @@ The chosen Llama 3.2 Vision model is prompted to return JSON, but the model can 
 
 ## Troubleshooting
 
-- **“Origin is not allowed” / browser network error:** check that `ALLOWED_ORIGINS` matches the exact website origin, including `https://`, but without a path or trailing slash. Redeploy the Worker after editing it.
-- **Worker URL missing:** set it in `site/config.js` and push the change, or use the gear button in the app to save it in the current browser.
+- **“Origin is not allowed” / browser network error:** check that `ALLOWED_ORIGINS` is exactly `https://receipts.adamhare.ca` (including `https://`, without a path or trailing slash), then redeploy the Worker.
+- **API URL missing:** check that `site/config.js` points to `https://api.receipts.adamhare.ca`.
+- **Cloudflare Access login problem:** check the Worker-level Access application, its allow policy, and its Worker destination.
 - **Model licence error:** run the one-time Meta licence acceptance command in section 1.
 - **No items detected:** take a brighter, sharper, straight-on picture with the entire receipt visible; crop out the table/background if needed.
 - **Quota or model error:** check Workers AI usage and the current model availability in your Cloudflare dashboard.
