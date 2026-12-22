@@ -211,7 +211,7 @@ input.error { border-color: #d33 !important; }
   }
   .person-row td:nth-child(1) { grid-column: 1 / -1; }
   .person-row td:nth-child(1)::before { content: "Name"; }
-  .person-row td:nth-child(2)::before { content: "Subtotal"; }
+  .person-row td:nth-child(2)::before { content: "Total"; }
   .person-row td:nth-child(3)::before { content: "Amount Paid"; }
   .person-row td:nth-child(4)::before { content: "Amount Owing"; }
   .person-row td:nth-child(5)::before { content: "Actions"; }
