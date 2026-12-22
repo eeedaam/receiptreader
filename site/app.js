@@ -811,6 +811,9 @@
     paidField.dataset.max = String(MAX_AMOUNT);
     paidWrap.append(paidPrefix, paidField);
     paidCell.append(paidWrap, node("div", "error-message person-error"));
+    const paidFull = node("button", "paid-full-btn", "Paid full");
+    paidFull.type = "button";
+    paidCell.append(paidFull);
 
     const owingCell = document.createElement("td");
     const owingWrap = node("div", "input-wrapper person-field");
@@ -825,12 +828,10 @@
 
     const actionsCell = document.createElement("td");
     const actions = node("div", "person-actions");
-    const paidFull = node("button", "paid-full-btn", "Paid full");
-    paidFull.type = "button";
     const remove = node("button", "delete-person-btn", "×");
     remove.type = "button";
     remove.setAttribute("aria-label", "Remove " + name);
-    actions.append(paidFull, remove);
+    actions.append(remove);
     actionsCell.append(actions);
 
     row.append(nameCell, subtotalCell, paidCell, owingCell, actionsCell);
