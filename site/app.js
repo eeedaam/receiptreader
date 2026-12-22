@@ -655,10 +655,12 @@
     $("copyItemsButton").disabled = !hasItems;
     if (!hasEstimate || !hasItems) {
       track.classList.add("hidden");
+      track.classList.remove("show");
       return;
     }
 
     track.classList.remove("hidden");
+    track.classList.add("show");
     const expectedCents = toCents(state.manualEstimateTotal);
     const actualCents = getItemsTotalIncludingTaxCents();
     const fill = $("itemsMatchProgressFill");
