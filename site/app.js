@@ -3,7 +3,7 @@
   const $ = (id) => document.getElementById(id);
   const HST_RATE = 1.13;
   const MAX_AMOUNT = 9999.99;
-  const MAX_SUBTOTAL = 8849.55;
+  const MAX_SUBTOTAL = 9999.99;
   localStorage.removeItem("receiptSplitterApiUrl");
 
   const state = {
@@ -11,13 +11,18 @@
     accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
     authenticated: null,
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
-    items: [], tax: 0, tip: 0, adjustment: 0,
-    extractedSubtotal: null, extractedTotal: null, notes: []
+    items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
+    extractedSubtotal: null, extractedTax: null, extractedTotal: null, notes: []
   };
 
   const roundMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const toCents = (n) => Math.round(roundMoney(n) * 100);
-  const itemTotal = (item) => roundMoney(item.quantity * item.unitPrice);
+  const itemTotal = (item) => item.lineTotal !== null && item.lineTotal !== undefined
+    ? roundMoney(item.lineTotal) : roundMoney(item.quantity * item.unitPrice);
+  const itemTaxCents = (item) => item.taxable === false ? 0 : Math.round(itemTotal(item) * 100 * (HST_RATE - 1));
+  function recalculateItemTax() {
+    state.tax = roundMoney(state.items.reduce((sum, item) => sum + itemTaxCents(item), 0) / 100);
+  }
   const subtotal = () => roundMoney(state.items.reduce((sum, item) => sum + itemTotal(item), 0));
   const receiptTotal = () => roundMoney(subtotal() + state.tax + state.tip + state.adjustment);
   const money = (n) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(roundMoney(n));
@@ -148,16 +153,18 @@
   }
 
   function filterNumericInput(input) {
-    const previous = input.dataset.prevValue || "";
+    const previous = (input.dataset.prevValue || "").replace(/,/g, "");
     let value = input.value.replace(/,/g, "").replace(/[^0-9.]/g, "");
+    const firstDot = value.indexOf(".");
+    if (firstDot !== -1) value = value.slice(0, firstDot + 1) + value.slice(firstDot + 1).replace(/\./g, "");
     const parts = value.split(".");
-    if (parts.length > 2) value = parts[0] + "." + parts.slice(1).join("");
-    const normalized = value.split(".");
-    if (normalized.length === 2 && normalized[1].length > 2) {
-      value = normalized[0] + "." + normalized[1].slice(0, 2);
-    }
+    parts[0] = parts[0].replace(/^0+(?=\d)/, "");
+    if (!parts[0] && parts.length > 1) parts[0] = "0";
+    if (parts.length > 1) parts[1] = parts[1].slice(0, 2);
+    value = parts.join(".");
+    if (value.startsWith(".")) value = "0" + value;
     const max = Number(input.dataset.max) || MAX_AMOUNT;
-    if (value !== "" && Number.parseFloat(value) > max) value = previous.replace(/,/g, "");
+    if (value !== "" && Number(value) > max) value = previous;
     input.dataset.prevValue = value;
     if (input.value.replace(/,/g, "") !== value) input.value = value;
   }
@@ -217,8 +224,11 @@
     state.items.push({
       id: newId(),
       name: String(data.name || "New item").slice(0, 160),
-      quantity: Math.max(0.01, Number(data.quantity) || 1),
-      unitPrice: Math.max(0, roundMoney(data.unitPrice))
+      quantity: Math.max(1, Math.min(100, Math.round(Number(data.quantity) || 1))),
+      unitPrice: Math.max(0, Math.min(MAX_AMOUNT, roundMoney(data.unitPrice))),
+      lineTotal: data.lineTotal === null || data.lineTotal === undefined ? null : roundMoney(data.lineTotal),
+      taxable: data.taxable !== false,
+      assignedTo: Array.isArray(data.assignedTo) ? [...new Set(data.assignedTo)] : []
     });
   }
 
@@ -236,6 +246,7 @@
     state.tip = 0;
     state.adjustment = 0;
     state.extractedSubtotal = null;
+    state.extractedTax = null;
     state.extractedTotal = null;
     state.notes = [];
     setCurrencySymbols();
@@ -248,24 +259,32 @@
     $("imagePreview").removeAttribute("src");
     $("imagePreviewWrap").classList.add("hidden");
     $("fileInput").value = "";
-    $("fileName").textContent = "";
-    $("fileSize").textContent = "";
+    $("cameraInput").value = "";
     $("scanButton").disabled = true;
   }
 
   function hasReceiptData() {
-    return state.images.length > 0 || state.items.length > 0 ||
+    return state.workflowStarted || state.images.length > 0 || state.items.length > 0 ||
       Boolean(state.merchant || state.date || state.tax || state.tip || state.adjustment) ||
       !$("receiptEditor").classList.contains("hidden");
   }
 
   function updateReceiptNavigation() {
+    const started = state.workflowStarted;
+    const hasItems = state.items.length > 0;
+    $("tipPanel").classList.toggle("hidden", !started);
+    $("receiptDetailsSection").classList.toggle("hidden", !started);
+    $("peopleSection").classList.toggle("hidden", !started);
+    $("manualEntry").classList.toggle("hidden", started);
+    $("uploadActions").classList.toggle("hidden", hasItems);
+    $("scanButton").classList.toggle("hidden", hasItems);
     $("newReceiptButton").classList.toggle("hidden", !hasReceiptData());
     $("backReceiptButton").classList.toggle("hidden", !receiptSnapshot);
   }
 
   function capturePeople() {
     return getPersonRows().map((row) => ({
+      personId: row.dataset.personId,
       name: row.querySelector(".person-name-input").value,
       subtotal: row.querySelector(".person-subtotal").value,
       paid: row.querySelector(".person-paid").value
@@ -279,15 +298,15 @@
       merchant: state.merchant,
       date: state.date,
       currency: state.currency,
-      items: state.items.map((item) => ({ ...item })),
+      items: state.items.map((item) => ({ ...item, assignedTo: [...(item.assignedTo || [])] })),
       tax: state.tax,
+      extractedTax: state.extractedTax,
       tip: state.tip,
       adjustment: state.adjustment,
       extractedSubtotal: state.extractedSubtotal,
       extractedTotal: state.extractedTotal,
       notes: [...state.notes],
-      fileName: $("fileName").textContent,
-      fileSize: $("fileSize").textContent,
+      workflowStarted: state.workflowStarted,
       editorVisible: !$("receiptEditor").classList.contains("hidden"),
       scanStatus: $("scanStatus").textContent,
       scanStatusKind: $("scanStatus").className.replace(/^scan-status\s*/, ""),
@@ -336,17 +355,18 @@
     state.images = [];
     state.previewUrl = null;
     resetReceiptData();
+    state.workflowStarted = false;
     $("fileInput").value = "";
-    $("fileName").textContent = "";
-    $("fileSize").textContent = "";
+    $("cameraInput").value = "";
     $("imagePreview").removeAttribute("src");
     $("imagePreviewWrap").classList.add("hidden");
     $("scanButton").disabled = true;
     $("receiptEditor").classList.add("hidden");
+    $("emptyState").textContent = "Receipt details will appear here after scanning, or enter them manually.";
     $("emptyState").classList.remove("hidden");
     resetBillCalculator();
     resetPeople();
-    status("Upload a new receipt or manually enter its details.");
+    status("Take a photo, choose a receipt image, or enter the details manually.");
     updateReceiptNavigation();
   }
 
@@ -360,16 +380,17 @@
     state.merchant = snapshot.merchant;
     state.date = snapshot.date;
     state.currency = snapshot.currency;
-    state.items = snapshot.items.map((item) => ({ ...item }));
+    state.items = snapshot.items.map((item) => ({ ...item, assignedTo: [...(item.assignedTo || [])] }));
     state.tax = snapshot.tax;
+    state.extractedTax = snapshot.extractedTax;
     state.tip = snapshot.tip;
     state.adjustment = snapshot.adjustment;
     state.extractedSubtotal = snapshot.extractedSubtotal;
     state.extractedTotal = snapshot.extractedTotal;
     state.notes = [...snapshot.notes];
-    $("fileName").textContent = snapshot.fileName;
-    $("fileSize").textContent = snapshot.fileSize;
+    state.workflowStarted = snapshot.workflowStarted;
     $("fileInput").value = "";
+    $("cameraInput").value = "";
     if (state.previewUrl) {
       $("imagePreview").src = state.previewUrl;
       $("imagePreviewWrap").classList.remove("hidden");
@@ -396,6 +417,7 @@
       renderAll();
     }
     updateTipDisplay();
+    renderTotals();
     updateSplitBill();
     status(snapshot.scanStatus, snapshot.scanStatusKind);
     updateReceiptNavigation();
@@ -446,38 +468,48 @@
 
   function chooseFile(file) {
     if (!file) return;
+    if (state.items.length) {
+      toast("Select New receipt before choosing another image.");
+      return;
+    }
     makeImageSections(file).then((sections) => {
       state.images = sections;
+      state.workflowStarted = true;
       if (state.previewUrl) URL.revokeObjectURL(state.previewUrl);
       state.previewUrl = URL.createObjectURL(file);
       $("imagePreview").src = state.previewUrl;
-      $("fileName").textContent = file.name || "Camera image";
-      $("fileSize").textContent = (file.size / 1048576).toFixed(2) + " MB";
       $("imagePreviewWrap").classList.remove("hidden");
       $("scanButton").disabled = false;
       status(sections.length > 1
         ? "Image ready. It will be scanned in " + sections.length + " overlapping sections."
         : "Image ready. Select Scan receipt with AI to extract items.");
       updateReceiptNavigation();
-      $("uploadHeading").scrollIntoView({ behavior: "smooth", block: "start" });
+      $("tipPanel").scrollIntoView({ behavior: "smooth", block: "start" });
     }).catch((error) => {
       clearSelectedImage();
+      state.workflowStarted = false;
       status(error.message || "Could not read the image.", "error");
+      updateReceiptNavigation();
       toast(error.message || "Could not read the image.");
     });
   }
 
   function clearImage() {
     clearSelectedImage();
-    status("Choose a photo of the final receipt to extract its details.");
+    if (!state.items.length) state.workflowStarted = false;
+    status("Take a photo or choose a receipt image to begin.");
     updateReceiptNavigation();
   }
 
   function renderItems() {
     const list = $("itemsList");
     list.replaceChildren();
+    const people = getPersonRows();
+
     state.items.forEach((item) => {
+      if (!Array.isArray(item.assignedTo)) item.assignedTo = [];
       const row = node("div", "item-row");
+
       const name = node("input", "item-name");
       name.value = item.name;
       name.maxLength = 160;
@@ -488,34 +520,74 @@
       });
 
       const quantity = node("input", "item-qty");
-      quantity.type = "number";
-      quantity.min = "0.01";
-      quantity.step = "0.01";
+      quantity.type = "text";
+      quantity.inputMode = "numeric";
+      quantity.pattern = "[0-9]*";
+      quantity.min = "1";
+      quantity.max = "100";
       quantity.value = String(item.quantity);
-      quantity.setAttribute("aria-label", "Quantity");
+      quantity.dataset.prevValue = String(item.quantity);
+      quantity.setAttribute("aria-label", "Quantity, 1 to 100");
+      quantity.addEventListener("input", () => {
+        let value = quantity.value;
+        if (value === "") return;
+        if (!/^\d+$/.test(value)) {
+          quantity.value = quantity.dataset.prevValue || String(item.quantity);
+          return;
+        }
+        value = value.replace(/^0+(?=\d)/, "");
+        const number = Number(value);
+        if (!Number.isInteger(number) || number < 1 || number > 100) {
+          quantity.value = quantity.dataset.prevValue || String(item.quantity);
+          return;
+        }
+        quantity.value = value;
+        quantity.dataset.prevValue = value;
+      });
       quantity.addEventListener("change", () => {
         const value = Number(quantity.value);
-        if (!Number.isFinite(value) || value <= 0) {
+        if (!Number.isInteger(value) || value < 1 || value > 100) {
           quantity.value = String(item.quantity);
           return;
         }
-        item.quantity = Math.min(value, 999);
+        item.quantity = value;
+        item.lineTotal = null;
+        quantity.dataset.prevValue = String(value);
         renderTotals();
       });
 
       const price = node("input", "item-price");
-      price.type = "number";
-      price.min = "0";
-      price.step = "0.01";
+      price.type = "text";
+      price.inputMode = "decimal";
+      price.autocomplete = "off";
+      price.dataset.max = String(MAX_AMOUNT);
       price.value = item.unitPrice.toFixed(2);
-      price.setAttribute("aria-label", "Unit price");
+      price.dataset.prevValue = price.value;
+      price.setAttribute("aria-label", "Price per item");
+      price.addEventListener("input", () => filterNumericInput(price));
       price.addEventListener("change", () => {
-        const value = Number(price.value);
-        if (!Number.isFinite(value) || value < 0) {
+        const validation = validateAmount(price.value, MAX_AMOUNT);
+        if (!validation.valid) {
           price.value = item.unitPrice.toFixed(2);
+          price.dataset.prevValue = price.value;
           return;
         }
-        item.unitPrice = roundMoney(Math.min(value, 999999));
+        item.unitPrice = roundMoney(validation.value || 0);
+        item.lineTotal = null;
+        recalculateItemTax();
+        renderTotals();
+      });
+      attachCurrencyFormat(price);
+
+      const taxLabel = node("label", "item-tax-control");
+      const taxable = node("input", "item-tax-checkbox");
+      taxable.type = "checkbox";
+      taxable.checked = item.taxable !== false;
+      taxable.setAttribute("aria-label", "Tax applies to " + item.name);
+      taxLabel.append(taxable, node("span", "", "Tax"));
+      taxable.addEventListener("change", () => {
+        item.taxable = taxable.checked;
+        recalculateItemTax();
         renderTotals();
       });
 
@@ -527,41 +599,56 @@
         state.items = state.items.filter((candidate) => candidate.id !== item.id);
         renderAll();
       });
+      row.append(name, quantity, price, taxLabel, remove);
 
-      row.append(name, quantity, price, remove);
-      list.append(row);
+      const tags = node("div", "item-tags");
+      tags.append(node("span", "item-tags-label", "SHARED WITH"));
+      if (!people.length) tags.append(node("span", "item-tags-empty", "Add people in Split Bill"));
+      people.forEach((personRow, index) => {
+        const personId = personRow.dataset.personId;
+        const personName = personRow.querySelector(".person-name-input").value.trim() || ("Person " + (index + 1));
+        const selected = item.assignedTo.includes(personId);
+        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), personName);
+        tag.type = "button";
+        tag.setAttribute("aria-pressed", selected ? "true" : "false");
+        tag.addEventListener("click", () => {
+          if (item.assignedTo.includes(personId)) item.assignedTo = item.assignedTo.filter((id) => id !== personId);
+          else item.assignedTo.push(personId);
+          renderItems();
+          updateSplitBill();
+        });
+        tags.append(tag);
+      });
+      list.append(row, tags);
     });
   }
 
   function syncBillCalculatorFromReceipt() {
-    let billSubtotal = subtotal();
-    if (billSubtotal <= 0 && state.extractedSubtotal !== null) billSubtotal = state.extractedSubtotal;
-    if (billSubtotal <= 0) return;
-
-    if (document.activeElement !== $("billSubtotalInput")) {
-      setInputValue($("billSubtotalInput"), billSubtotal.toFixed(2));
-    }
-    if (document.activeElement !== $("billTotalInput")) {
-      setInputValue($("billTotalInput"), (billSubtotal * HST_RATE).toFixed(2));
-    }
+    const billSubtotal = subtotal() || (state.extractedSubtotal !== null ? state.extractedSubtotal : 0);
+    setInputValue($("billSubtotalInput"), formatNumber(billSubtotal));
+    setInputValue($("billTotalInput"), formatNumber(billSubtotal + state.tax));
     updateTipDisplay();
-    updateSplitBill();
   }
 
   function renderTotals() {
+    recalculateItemTax();
     $("itemsSubtotal").textContent = money(subtotal());
-    $("taxInput").value = state.tax.toFixed(2);
-    $("tipInput").value = state.tip.toFixed(2);
-    $("adjustmentInput").value = state.adjustment.toFixed(2);
+    $("taxInput").value = formatNumber(state.tax);
+    $("tipInput").value = formatNumber(state.tip);
+    $("adjustmentInput").value = formatNumber(state.adjustment);
     $("grandTotal").textContent = money(receiptTotal());
 
     const messages = [...state.notes];
     if (state.extractedSubtotal !== null && Math.abs(subtotal() - state.extractedSubtotal) > 0.02) {
       messages.push("Edited item subtotal differs from the amount extracted from the receipt. Check quantities and prices.");
     }
-    $("receiptNote").textContent = messages.join(" ");
+    if (state.extractedTax !== null && Math.abs(state.tax - state.extractedTax) > 0.02) {
+      messages.push("Tax calculated from the checked items differs from the tax printed on the receipt. Review each Tax checkbox.");
+    }
+    $("receiptNote").textContent = [...new Set(messages)].join(" ");
     $("receiptNote").classList.toggle("hidden", !messages.length);
     syncBillCalculatorFromReceipt();
+    syncPersonTotalsFromTags();
   }
 
   function renderAll() {
@@ -576,11 +663,7 @@
   function updateCharge(id, key) {
     const value = Number($(id).value);
     if (!Number.isFinite(value)) return;
-    state[key] = roundMoney(Math.max(key === "adjustment" ? -999999 : 0, Math.min(value, 999999)));
-    if (key === "tip") {
-      setInputValue($("customTipInput"), state.tip > 0 ? state.tip.toFixed(2) : "");
-      updateTipDisplay();
-    }
+    state[key] = roundMoney(Math.max(-MAX_AMOUNT, Math.min(value, MAX_AMOUNT)));
     renderTotals();
   }
 
@@ -612,28 +695,29 @@
   }
 
   function getCurrentTotalPaid() {
-    const billSubtotal = parseMoney($("billSubtotalInput").value);
+    const billSubtotal = subtotal() > 0 ? subtotal() : parseMoney($("billSubtotalInput").value);
     if (billSubtotal <= 0) return null;
-    const customTip = parseMoney($("customTipInput").value);
-    if (customTip > 0) {
-      return { amount: billSubtotal * HST_RATE + customTip, source: "Custom Tip" };
-    }
-    if (selectedTipPercent) {
-      return { amount: billSubtotal * HST_RATE + billSubtotal * (selectedTipPercent / 100), source: "Suggested Tip" };
-    }
-    return null;
+    return {
+      amount: roundMoney(billSubtotal + state.tax + state.tip + state.adjustment),
+      source: "Receipt total"
+    };
   }
 
   function updateTipDisplay() {
     const billSubtotal = parseMoney($("billSubtotalInput").value);
     [10, 12, 15, 18].forEach((percent) => {
-      const tipAmount = billSubtotal * (percent / 100);
-      const totalPaid = billSubtotal * HST_RATE + tipAmount;
+      const tipAmount = roundMoney(billSubtotal * (percent / 100));
+      const totalPaid = roundMoney(billSubtotal + state.tax + state.adjustment + tipAmount);
       $("tip" + percent + "-amount").textContent = "($" + formatNumber(tipAmount) + ")";
       $("tip" + percent + "-total").textContent = "$" + formatNumber(totalPaid);
     });
 
     const customTip = parseMoney($("customTipInput").value);
+    const suggestedTip = selectedTipPercent ? billSubtotal * (selectedTipPercent / 100) : 0;
+    state.tip = roundMoney(customTip > 0 ? customTip : suggestedTip);
+    $("tipInput").value = formatNumber(state.tip);
+    $("grandTotal").textContent = money(receiptTotal());
+
     document.querySelector(".tips-grid").classList.toggle("custom-active", customTip > 0);
     $("tipPercent").textContent = billSubtotal > 0 && customTip > 0
       ? ((customTip / billSubtotal) * 100).toFixed(2) + "%"
@@ -641,13 +725,13 @@
     updateDifference();
 
     const result = getCurrentTotalPaid();
-    if (!result) {
-      $("totalPaidHighlight").classList.remove("show");
-    } else {
+    if (!result) $("totalPaidHighlight").classList.remove("show");
+    else {
       $("highlightTotalPaid").textContent = "$" + formatNumber(result.amount);
-      $("totalPaidInfo").textContent = "(incl. 13% HST and " + result.source + ")";
+      $("totalPaidInfo").textContent = "(includes per-item tax and " + (state.tip > 0 ? "tip" : "no tip") + ")";
       $("totalPaidHighlight").classList.add("show");
     }
+    updateSplitBill();
   }
 
   function handleBillSubtotalInput() {
@@ -729,6 +813,7 @@
 
     const row = document.createElement("tr");
     row.className = "person-row";
+    row.dataset.personId = data?.personId || newId();
 
     const nameCell = document.createElement("td");
     const nameField = node("input", "person-name-input");
@@ -748,7 +833,7 @@
     subtotalField.inputMode = "decimal";
     subtotalField.placeholder = "0.00";
     subtotalField.autocomplete = "off";
-    subtotalField.dataset.max = String(MAX_SUBTOTAL);
+    subtotalField.dataset.max = String(MAX_AMOUNT);
     subtotalWrap.append(subtotalPrefix, subtotalField);
     subtotalCell.append(subtotalWrap, node("div", "error-message person-error"));
 
@@ -805,6 +890,7 @@
       const clean = nameField.value.replace(/[^A-Za-z0-9 ]/g, "").slice(0, 20);
       if (clean !== nameField.value) nameField.value = clean;
       updateSplitBill();
+      renderItems();
     });
 
     subtotalField.addEventListener("input", () => {
@@ -824,10 +910,11 @@
     remove.addEventListener("click", () => {
       const rows = getPersonRows();
       const index = rows.indexOf(row);
-      const personData = { name: nameField.value, subtotal: subtotalField.value, paid: paidField.value };
+      const personData = { personId: row.dataset.personId, name: nameField.value, subtotal: subtotalField.value, paid: paidField.value };
       row.remove();
       transferRow.remove();
       recordDeletion(index, personData);
+      renderItems();
       updateSplitBill();
     });
 
@@ -865,6 +952,7 @@
 
   function restoreDeletedPerson(action) {
     addPersonRow(action.personData, action.index);
+    renderItems();
   }
 
   function undoDelete() {
@@ -885,6 +973,7 @@
       row.remove();
       transferRow?.remove();
       undoStack.push(action);
+      renderItems();
     }
     updateSplitBill();
     updateUndoRedoButtons();
@@ -971,67 +1060,52 @@
   }
 
   function updateAmountOwing() {
-    const billSubtotal = parseMoney($("billSubtotalInput").value);
     const rows = getPersonRows();
     document.querySelectorAll(".transfer-instructions").forEach((element) => {
       element.classList.remove("show");
       element.textContent = "";
     });
-
-    if (billSubtotal <= 0 || rows.length === 0) {
-      rows.forEach(clearOwingField);
-      return;
-    }
-
-    const paidSumCents = getTotalPaidSumCents();
     const totalPaid = getCurrentTotalPaid();
-    const targetCents = totalPaid
-      ? Math.round(totalPaid.amount * 100)
-      : Math.round(billSubtotal * HST_RATE * 100);
-    const gatePass = totalPaid ? paidSumCents === targetCents : paidSumCents >= targetCents;
-    if (!gatePass || paidSumCents <= 0) {
+    if (!totalPaid || totalPaid.amount <= 0 || rows.length === 0) {
       rows.forEach(clearOwingField);
       return;
     }
 
-    const billCents = Math.round(billSubtotal * 100);
-    const subtotalSumMatches = getSubtotalSumCents() === billCents;
+    const targetCents = Math.round(totalPaid.amount * 100);
+    const paidSumCents = getTotalPaidSumCents();
+    if (paidSumCents !== targetCents || paidSumCents <= 0) {
+      rows.forEach(clearOwingField);
+      return;
+    }
+
+    const totalSumMatches = getSubtotalSumCents() === targetCents;
     const people = rows.map((row, index) => {
-      const sub = parseMoney(row.querySelector(".person-subtotal").value);
+      const input = row.querySelector(".person-subtotal");
+      const total = parseMoney(input.value);
       const paid = parseMoney(row.querySelector(".person-paid").value);
       const name = row.querySelector(".person-name-input").value.trim() || ("Person " + (index + 1));
-      const hasSubtotal = sub > 0;
+      const hasTotal = total > 0 || input.dataset.auto === "true";
       return {
-        row, idx: index, name, hasSubtotal,
-        subCents: hasSubtotal ? Math.round(sub * 100) : 0,
+        row, idx: index, name, hasSubtotal: hasTotal,
+        subCents: hasTotal ? Math.round(total * 100) : 0,
         paidCents: paid > 0 ? Math.round(paid * 100) : 0,
         shareCents: 0, netCents: 0, participates: false
       };
     });
 
-    const anySubtotal = people.some((person) => person.hasSubtotal);
-    if (anySubtotal && !subtotalSumMatches) {
+    const anyTotal = people.some((person) => person.hasSubtotal);
+    if (anyTotal && !totalSumMatches) {
       people.forEach((person) => clearOwingField(person.row));
       return;
     }
-
-    const evenSplit = !anySubtotal;
+    const evenSplit = !anyTotal;
     people.forEach((person) => { person.participates = evenSplit ? true : person.hasSubtotal; });
     if (evenSplit) {
-      const count = people.length;
-      const base = Math.floor(paidSumCents / count);
-      const remainder = paidSumCents - base * count;
+      const base = Math.floor(targetCents / people.length);
+      const remainder = targetCents - base * people.length;
       people.forEach((person, index) => { person.shareCents = base + (index < remainder ? 1 : 0); });
     } else {
-      people.forEach((person) => {
-        if (person.hasSubtotal) person.shareCents = Math.round((person.subCents / billCents) * paidSumCents);
-      });
-      const residual = paidSumCents - people.reduce((sum, person) => sum + person.shareCents, 0);
-      if (residual !== 0) {
-        let largest = people[0];
-        people.forEach((person) => { if (person.shareCents > largest.shareCents) largest = person; });
-        largest.shareCents += residual;
-      }
+      people.forEach((person) => { if (person.hasSubtotal) person.shareCents = person.subCents; });
     }
 
     people.forEach((person) => {
@@ -1057,13 +1131,11 @@
 
     const netSum = people.reduce((sum, person) => sum + (person.participates ? person.netCents : 0), 0);
     if (netSum !== 0 || namesDuplicate) return;
-
     const debtors = people.filter((person) => person.participates && person.netCents > 0)
       .map((person) => ({ idx: person.idx, name: person.name, amount: person.netCents }));
     const creditors = people.filter((person) => person.participates && person.netCents < 0)
       .map((person) => ({ idx: person.idx, name: person.name, amount: -person.netCents }));
     const transfers = planTransfers(debtors, creditors);
-
     people.forEach((person) => {
       if (person.participates && person.netCents > 0 && transfers.has(person.idx)) {
         const transferNode = person.row.nextElementSibling.querySelector(".transfer-instructions");
@@ -1079,85 +1151,62 @@
 
   function updateProgressBars() {
     const fmt = (cents) => formatNumber(cents / 100);
-    const billSubtotal = parseMoney($("billSubtotalInput").value);
-    const billCents = Math.round(billSubtotal * 100);
-    const subtotalTrack = $("progressTrack");
+    const totalPaid = getCurrentTotalPaid();
+    const targetCents = totalPaid ? Math.round(totalPaid.amount * 100) : 0;
+    const totalTrack = $("progressTrack");
 
-    if (billCents <= 0) {
-      subtotalTrack.classList.remove("show");
-    } else {
-      subtotalTrack.classList.add("show");
-      const subtotalSum = getSubtotalSumCents();
+    if (targetCents <= 0) totalTrack.classList.remove("show");
+    else {
+      totalTrack.classList.add("show");
+      const totalSum = getSubtotalSumCents();
       const fill = $("progressFill");
       const over = $("progressOver");
-      const text = $("progressText");
-      const capped = Math.min((subtotalSum / billCents) * 100, 105);
-      fill.style.width = capped + "%";
-      if (subtotalSum === billCents) {
-        fill.className = "progress-fill blue";
+      const label = $("progressText");
+      fill.style.width = Math.min((totalSum / targetCents) * 100, 100) + "%";
+      if (totalSum === targetCents) {
+        fill.className = "progress-fill green";
         over.style.display = "none";
-        text.textContent = "✓ Group Subtotals: = Bill Subtotal";
-      } else if (subtotalSum > billCents) {
+        label.textContent = "✓ Group Totals: Bill total balanced";
+      } else if (totalSum > targetCents) {
         fill.className = "progress-fill red";
         over.className = "progress-over red";
+        over.style.width = Math.min(8, ((totalSum - targetCents) / targetCents) * 100) + "%";
         over.style.display = "block";
-        over.style.width = (capped - 100) + "%";
-        text.textContent = "Group Subtotals: Over by $" + fmt(subtotalSum - billCents) +
-          " ($" + fmt(subtotalSum) + " of $" + fmt(billCents) + ")";
+        label.textContent = "Group Totals: Over by $" + fmt(totalSum - targetCents) +
+          " ($" + fmt(totalSum) + " of $" + fmt(targetCents) + ")";
       } else {
         fill.className = "progress-fill red";
         over.style.display = "none";
-        text.textContent = "Group Subtotals: $" + fmt(subtotalSum) + " of $" + fmt(billCents);
+        label.textContent = "Group Totals: $" + fmt(totalSum) + " of $" + fmt(targetCents);
       }
     }
 
     const paidTrack = $("paidProgressTrack");
-    const totalPaid = getCurrentTotalPaid();
-    const targetCents = totalPaid
-      ? Math.round(totalPaid.amount * 100)
-      : Math.round(billSubtotal * HST_RATE * 100);
     if (targetCents <= 0) {
       paidTrack.classList.remove("show");
+      return;
+    }
+    paidTrack.classList.add("show");
+    const paidSum = getTotalPaidSumCents();
+    const paidFill = $("paidProgressFill");
+    const paidOver = $("paidProgressOver");
+    const paidLabel = $("paidProgressText");
+    paidFill.style.width = Math.min((paidSum / targetCents) * 100, 100) + "%";
+    if (paidSum === targetCents) {
+      paidFill.className = "progress-fill green";
+      paidOver.style.display = "none";
+      paidLabel.textContent = "✓ Group Paid: Bill total balanced";
+    } else if (paidSum > targetCents) {
+      paidFill.className = "progress-fill red";
+      paidOver.className = "progress-over red";
+      paidOver.style.width = Math.min(8, ((paidSum - targetCents) / targetCents) * 100) + "%";
+      paidOver.style.display = "block";
+      paidLabel.textContent = "Group Paid: Over by $" + fmt(paidSum - targetCents) +
+        " ($" + fmt(paidSum) + " of $" + fmt(targetCents) + ")";
     } else {
-      paidTrack.classList.add("show");
-      const paidSum = getTotalPaidSumCents();
-      const fill = $("paidProgressFill");
-      const over = $("paidProgressOver");
-      const text = $("paidProgressText");
-      const capped = Math.min((paidSum / targetCents) * 100, 105);
-      fill.style.width = capped + "%";
-      if (totalPaid) {
-        if (paidSum === targetCents) {
-          fill.className = "progress-fill blue";
-          over.style.display = "none";
-          text.textContent = "✓ Group Paid: = Total Paid";
-        } else if (paidSum > targetCents) {
-          fill.className = "progress-fill red";
-          over.className = "progress-over red";
-          over.style.display = "block";
-          over.style.width = (capped - 100) + "%";
-          text.textContent = "Group Paid: Over by $" + fmt(paidSum - targetCents) +
-            " ($" + fmt(paidSum) + " of $" + fmt(targetCents) + ")";
-        } else {
-          fill.className = "progress-fill red";
-          over.style.display = "none";
-          text.textContent = "Group Paid: $" + fmt(paidSum) + " of $" + fmt(targetCents);
-        }
-      } else if (paidSum >= targetCents) {
-        fill.className = "progress-fill blue";
-        if (paidSum > targetCents) {
-          over.className = "progress-over blue";
-          over.style.display = "block";
-          over.style.width = (capped - 100) + "%";
-        } else {
-          over.style.display = "none";
-        }
-        text.textContent = "✓ Group Paid: >=Bill Total";
-      } else {
-        fill.className = "progress-fill red";
-        over.style.display = "none";
-        text.textContent = "Group Paid: $" + fmt(paidSum) + " of $" + fmt(targetCents);
-      }
+      paidFill.className = "progress-fill red";
+      paidOver.style.display = "none";
+      paidLabel.textContent = "Group Paid: $" + fmt(paidSum) + " of $" + fmt(targetCents);
     }
   }
 
@@ -1174,7 +1223,59 @@
     });
   }
 
+  function syncPersonTotalsFromTags() {
+    const rows = getPersonRows();
+    if (!rows.length || !state.items.length) return;
+    const rowById = new Map(rows.map((row) => [row.dataset.personId, row]));
+    const ids = [...rowById.keys()];
+    const autoTotals = new Map(ids.map((id) => [id, 0]));
+    const itemCents = state.items.map((item) => Math.max(0, toCents(itemTotal(item))));
+
+    function allocate(total, weights) {
+      if (!weights.length) return [];
+      const weightTotal = weights.reduce((sum, value) => sum + value, 0);
+      if (!weightTotal) return weights.map(() => 0);
+      const sign = total < 0 ? -1 : 1;
+      const absolute = Math.abs(total);
+      const parts = weights.map((weight) => Math.floor(absolute * weight / weightTotal));
+      let remainder = absolute - parts.reduce((sum, value) => sum + value, 0);
+      for (let i = 0; remainder > 0; i++, remainder--) parts[i % parts.length]++;
+      return parts.map((value) => value * sign);
+    }
+
+    const tipByItem = allocate(toCents(state.tip), itemCents);
+    const adjustmentByItem = allocate(toCents(state.adjustment), itemCents);
+    state.items.forEach((item, index) => {
+      const itemTotalCents = itemCents[index] + itemTaxCents(item) + tipByItem[index] + adjustmentByItem[index];
+      const assigned = [...new Set((item.assignedTo || []).filter((id) => rowById.has(id)))];
+      if (!assigned.length) return;
+      const each = Math.trunc(itemTotalCents / assigned.length);
+      let remainder = itemTotalCents - each * assigned.length;
+      assigned.forEach((id) => {
+        const extra = remainder > 0 ? 1 : remainder < 0 ? -1 : 0;
+        autoTotals.set(id, autoTotals.get(id) + each + extra);
+        remainder -= extra;
+      });
+    });
+
+    rows.forEach((row) => {
+      const id = row.dataset.personId;
+      const input = row.querySelector(".person-subtotal");
+      const hasTaggedItems = state.items.some((item) => (item.assignedTo || []).includes(id));
+      if (hasTaggedItems) {
+        input.readOnly = true;
+        input.dataset.auto = "true";
+        setInputValue(input, formatNumber(autoTotals.get(id) / 100));
+      } else if (input.dataset.auto === "true") {
+        input.readOnly = false;
+        delete input.dataset.auto;
+        setInputValue(input, "");
+      }
+    });
+  }
+
   function updateSplitBill() {
+    syncPersonTotalsFromTags();
     validateNames();
     updateProgressBars();
     updateAmountOwing();
@@ -1201,49 +1302,64 @@
       return;
     }
     const row = addPersonRow();
+    renderItems();
     row?.querySelector(".person-name-input")?.focus();
     row?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }
 
   function resetReceiptForManualEntry() {
-    clearSelectedImage();
+    if (state.workflowStarted || hasReceiptData()) return;
+    state.workflowStarted = true;
     resetReceiptData();
     addItem();
     $("emptyState").classList.add("hidden");
     $("receiptEditor").classList.remove("hidden");
     renderAll();
-    status("Enter the receipt line items below.");
+    status("Enter receipt details below. Tax is checked for each item by default.");
+    updateReceiptNavigation();
     $("receiptEditor").scrollIntoView({ behavior: "smooth", block: "start" });
     $("itemsList").querySelector(".item-name")?.focus({ preventScroll: true });
   }
 
   function parseReceipt(receipt) {
-    // Preserve a tip the user already calculated in Step 01 before uploading.
     const previouslySelectedTip = selectedTipPercent;
     const previouslyEnteredCustomTip = $("customTipInput").value;
     resetReceiptData();
+    state.workflowStarted = true;
     state.merchant = receipt.merchant || "";
     state.date = receipt.date || "";
     state.extractedSubtotal = receipt.subtotal === null || receipt.subtotal === undefined
       ? null : roundMoney(receipt.subtotal);
+    state.extractedTax = receipt.tax === null || receipt.tax === undefined
+      ? null : roundMoney(receipt.tax);
     state.extractedTotal = receipt.total === null || receipt.total === undefined
       ? null : roundMoney(receipt.total);
 
     const items = Array.isArray(receipt.items) ? receipt.items : [];
     items.slice(0, 120).forEach((item) => {
-      const quantity = Number(item.quantity) > 0 ? Number(item.quantity) : 1;
-      const unitPrice = item.unit_price === null || item.unit_price === undefined
-        ? Number(item.total || 0) / quantity
-        : Number(item.unit_price);
-      addItem({ name: item.name || "Item", quantity, unitPrice });
+      const quantity = Math.max(1, Math.min(100, Math.round(Number(item.quantity) || 1)));
+      const lineTotal = item.total === null || item.total === undefined ? null : Number(item.total);
+      const unitPrice = Number.isFinite(lineTotal)
+        ? lineTotal / quantity
+        : (item.unit_price === null || item.unit_price === undefined ? 0 : Number(item.unit_price));
+      addItem({
+        name: item.name || "Item",
+        quantity,
+        unitPrice,
+        lineTotal: Number.isFinite(lineTotal) ? lineTotal : null,
+        taxable: item.taxable !== false
+      });
     });
     if (!state.items.length) addItem();
 
-    state.tax = Math.max(0, roundMoney(receipt.tax || 0));
-    state.tip = Math.max(0, roundMoney(receipt.tip || 0));
+    state.tip = Math.max(0, roundMoney(Number(receipt.tip || 0)));
     state.adjustment = roundMoney(Number(receipt.fees || 0) - Number(receipt.discounts || 0));
     state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
     state.currency = "CAD";
+    recalculateItemTax();
+    if (state.extractedTax !== null && Math.abs(state.tax - state.extractedTax) > 0.02) {
+      state.notes.push("Tax calculated from the checked items differs from the tax printed on the receipt. Review each Tax checkbox.");
+    }
 
     if (previouslySelectedTip !== null || parseMoney(previouslyEnteredCustomTip) > 0) {
       selectedTipPercent = previouslySelectedTip;
@@ -1260,6 +1376,7 @@
     renderAll();
     updateTipDisplay();
     updateSplitBill();
+    updateReceiptNavigation();
   }
 
   async function scanReceipt() {
@@ -1430,12 +1547,12 @@
     addItem();
     renderItems();
     renderTotals();
-    $("itemsList").lastElementChild?.querySelector(".item-name")?.focus();
+    updateReceiptNavigation();
+    const rows = $("itemsList").querySelectorAll(".item-row");
+    rows[rows.length - 1]?.querySelector(".item-name")?.focus();
   });
   $("merchantInput").addEventListener("change", (event) => state.merchant = event.target.value.trim());
   $("dateInput").addEventListener("change", (event) => state.date = event.target.value.trim());
-  $("taxInput").addEventListener("change", () => updateCharge("taxInput", "tax"));
-  $("tipInput").addEventListener("change", () => updateCharge("tipInput", "tip"));
   $("adjustmentInput").addEventListener("change", () => updateCharge("adjustmentInput", "adjustment"));
 
   $("billSubtotalInput").addEventListener("input", handleBillSubtotalInput);

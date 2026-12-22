@@ -211,7 +211,7 @@ input.error { border-color: #d33 !important; }
   }
   .person-row td:nth-child(1) { grid-column: 1 / -1; }
   .person-row td:nth-child(1)::before { content: "Name"; }
-  .person-row td:nth-child(2)::before { content: "Subtotal"; }
+  .person-row td:nth-child(2)::before { content: "Total"; }
   .person-row td:nth-child(3)::before { content: "Amount Paid"; }
   .person-row td:nth-child(4)::before { content: "Amount Owing"; }
   .person-row td:nth-child(5)::before { content: "Actions"; }
@@ -243,4 +243,85 @@ input.error { border-color: #d33 !important; }
   .app-shell { max-width: 520px; }
   .tips-grid { grid-template-columns: repeat(2, minmax(0,1fr)); }
   .tip-box { min-height: 68px; }
+}
+
+
+/* Receipt flow, item tax, and assignment controls */
+.image-preview-wrap {
+  display:flex;
+  flex-direction:column;
+  gap:8px;
+  max-width:100%;
+  margin-top:12px;
+  padding:9px;
+  border:1px solid #e8ebe4;
+  border-radius:9px;
+  background:#fafbf8;
+}
+.preview-topline { display:flex; align-items:center; justify-content:space-between; color:#92988f; font-size:9px; font-weight:800; letter-spacing:.9px; }
+.image-preview-wrap img {
+  display:block;
+  width:auto;
+  max-width:100%;
+  height:auto;
+  max-height:170px;
+  margin:0 auto;
+  border-radius:5px;
+  object-fit:contain;
+}
+.workflow-step { scroll-margin-top:12px; }
+.item-row, .items-header {
+  grid-template-columns:minmax(0,1fr) 42px 76px 44px 22px;
+  gap:6px;
+}
+.item-row { align-items:center; }
+.items-header span:nth-child(4) { text-align:center; }
+.item-price { font-variant-numeric:tabular-nums; }
+.item-tax-control {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:4px;
+  min-height:28px;
+  color:#687067;
+  font-size:10px;
+  font-weight:650;
+}
+.item-tax-checkbox { width:14px; height:14px; margin:0; accent-color:var(--green); }
+.item-tags {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:5px;
+  padding:0 0 8px;
+  border-bottom:1px solid #f0f0eb;
+}
+.item-tags-label { margin-right:2px; color:#969c93; font-size:8px; font-weight:800; letter-spacing:.8px; }
+.item-tags-empty { color:#979d95; font-size:9px; }
+.item-person-tag {
+  min-height:23px;
+  padding:3px 8px;
+  border:1px solid #dfe5dc;
+  border-radius:999px;
+  background:#fff;
+  color:#687067;
+  font-size:9px;
+  font-weight:650;
+}
+.item-person-tag.selected { border-color:#8eae94; background:#eaf2e9; color:var(--green-dark); }
+.person-field input[readonly] { background:#f4f6f2; color:var(--green-dark); font-weight:750; }
+.split-hint { margin:-5px 0 13px; color:#737b72; font-size:11px; line-height:1.5; }
+.progress-track { overflow:hidden; }
+.progress-fill.green, .progress-fill.blue { background:linear-gradient(90deg,#4a8a61,#2f6b48); }
+.progress-over { left:auto; right:0; max-width:8%; border-radius:0 10px 10px 0; }
+.progress-over.blue { background:linear-gradient(90deg,#4a8a61,#2f6b48); }
+@media (max-width:560px) {
+  .image-preview-wrap img { max-height:150px; }
+  .items-header, .item-row {
+    grid-template-columns:minmax(0,1fr) 34px 64px 40px 18px;
+    gap:4px;
+  }
+  .item-tax-control { gap:2px; font-size:9px; }
+  .item-tax-checkbox { width:13px; height:13px; }
+  .item-person-tag { min-height:24px; }
 }
