@@ -10,7 +10,7 @@ Use this exact shape:
   "date": string|null,
   "currency": string|null,
   "items": [
-    {"name": string, "quantity": number, "unit_price": number|null, "total": number}
+    {"name": string, "quantity": integer, "unit_price": number|null, "total": number, "taxable": boolean|null}
   ],
   "subtotal": number|null,
   "tax": number|null,
@@ -24,9 +24,12 @@ Use this exact shape:
 Rules:
 - Extract only values visible in the receipt; never invent missing values. Use null for unknown totals.
 - Read each printed product description and its price as a single horizontal row. Match a price to the description on the SAME baseline/row, not to the nearest description above or below. Do not shift prices by one row.
-- Receipt descriptions are usually on the left and amounts in a right-aligned column. Ignore tax flags such as H beside an amount; they are not part of the price.
+- Receipt descriptions are usually on the left and amounts in a right-aligned column. Keep tax flags separate from the price; use a visible flag to classify taxable only when its meaning is clear from the receipt.
 - Each purchased product or service is one item. Do not treat subtotal, tax, tip, payment, card, change, or total lines as items.
-- Quantity defaults to 1 if not printed. unit_price is per unit; total is the positive extended item price BEFORE discounts.
+- Quantity defaults to 1 if not printed and must be an integer from 1 to 100. unit_price is the per-unit amount; total is the positive extended line price BEFORE tax and discounts.
+- IMPORTANT BUNDLE-PRICE RULE: A notation such as "2 @ 2/$8.50", "2 for $8.50", or "2/$8.50" means quantity=2 for a combined line total of $8.50. Return total=8.50 and unit_price=4.25. Do NOT interpret it as two units at $8.50 each. Only treat a price as per-unit when the receipt clearly says "each"/"ea." or the arithmetic confirms it.
+- When a printed line total is visible, it is authoritative. Set unit_price = total / quantity, rounded to two decimals, so quantity × unit_price equals the printed line total.
+- Set taxable=true when the receipt clearly marks the line as taxable; set taxable=false only when it clearly marks the line as tax-exempt/non-taxable. If unclear or absent, return taxable=null so the app defaults the Tax checkbox to checked.
 - IMPORTANT: A printed amount with a trailing minus sign (for example 5.00-) or a leading minus sign is a CREDIT/REFUND/DISCOUNT, never a product price. Never attach that negative amount to the next product.
 - A separate negative amount printed directly below a product, or a line such as "3 @ 3.00" followed by a 9.00- credit, is a discount for the preceding product/quantity unless the receipt clearly indicates otherwise. Add the absolute value to the top-level "discounts" total. Do not create a negative-priced product.
 - Keep discounts separate from item prices. The "discounts" field must be a positive number representing the sum of visible discounts/credits. Keep tax, tip, and fees separate too.
@@ -207,7 +210,7 @@ function normalize(parsed) {
     if (typeof item === "string") return [{ name: item.slice(0, 160), quantity: 1, unit_price: 0, total: 0 }];
     const nameValue = item.name ?? item.description ?? item.product ?? item.item ?? item.label ?? "Item";
     const q = Number(item.quantity ?? item.qty ?? item.count ?? 1);
-    const quantity = Number.isFinite(q) && q > 0 ? Math.min(q, 999) : 1;
+    const quantity = Number.isFinite(q) && q > 0 ? Math.max(1, Math.min(Math.round(q), 100)) : 1;
     const rawLine = item.total ?? item.line_total ?? item.lineTotal ?? item.amount ?? item.extended_price;
     const line = money(rawLine);
     const rawUnit = item.unit_price ?? item.unitPrice ?? item.price_each ?? item.priceEach;
@@ -220,12 +223,15 @@ function normalize(parsed) {
       detectedDiscounts += credit;
       return [];
     }
-    const safeUnit = unit ?? (line !== null ? Math.round(line / quantity * 100) / 100 : money(item.price) ?? 0);
+    const safeUnit = line !== null
+      ? Math.round(line / quantity * 100) / 100
+      : (unit ?? money(item.price) ?? 0);
     return [{
       name: String(nameValue).trim().slice(0, 160) || "Item",
       quantity,
       unit_price: safeUnit,
-      total: line ?? Math.round(safeUnit * quantity * 100) / 100
+      total: line ?? Math.round(safeUnit * quantity * 100) / 100,
+      taxable: typeof item.taxable === "boolean" ? item.taxable : null
     }];
   });
 
