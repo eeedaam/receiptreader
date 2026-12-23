@@ -2,12 +2,14 @@
   "name": "receipt-splitter",
   "private": true,
   "version": "1.0.0",
-  "description": "A GitHub Pages receipt scanner and itemized bill splitter with Cloudflare Workers AI.",
+  "description": "A Cloudflare Pages receipt scanner and itemized bill splitter with Cloudflare Workers AI.",
   "scripts": {
     "worker:dev": "wrangler dev --config worker/wrangler.jsonc",
-    "worker:deploy": "wrangler deploy --config worker/wrangler.jsonc"
+    "worker:deploy": "wrangler deploy --config worker/wrangler.jsonc",
+    "test": "node --test"
   },
   "devDependencies": {
-    "wrangler": "^4.36.0"
-  }
+    "wrangler": "^4.59.1"
+  },
+  "type": "module"
 }
