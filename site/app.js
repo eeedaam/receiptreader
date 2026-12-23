@@ -741,8 +741,10 @@
         const personId = personRow.dataset.personId;
         const personName = personRow.querySelector(".person-name-input").value.trim() || ("Person " + (index + 1));
         const selected = item.assignedTo.includes(personId);
-        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), personName);
+        const avatar = personRow.dataset.avatar || personName.charAt(0).toUpperCase();
+        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), avatar + " " + personName);
         tag.type = "button";
+        tag.setAttribute("aria-label", (selected ? "Remove " : "Assign ") + personName + " to " + item.name);
         tag.setAttribute("aria-pressed", selected ? "true" : "false");
         tag.addEventListener("click", () => {
           if (item.assignedTo.includes(personId)) item.assignedTo = item.assignedTo.filter((id) => id !== personId);
@@ -1138,6 +1140,9 @@
     nameField.maxLength = 20;
     nameField.autocomplete = "off";
     nameField.setAttribute("aria-label", "Person name");
+    nameField.addEventListener("focus", () => {
+      requestAnimationFrame(() => nameField.select());
+    });
     const count = node("span", "person-item-count", "0 items");
     identity.append(nameField, count);
 
