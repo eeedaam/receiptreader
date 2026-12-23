@@ -375,6 +375,7 @@ input.error { border-color: #d33 !important; }
   width:100%;
 }
 .person-card {
+  display:block;
   min-width:0;
   padding:14px;
   border:1px solid #e4e8df;
