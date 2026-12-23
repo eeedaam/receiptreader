@@ -6,14 +6,8 @@
   const MAX_SUBTOTAL = 9999.99;
   const MAX_LINE_TOTAL = MAX_AMOUNT * 100;
   const MAX_IMAGE_PIXELS = 40_000_000;
-  const storedAccessCode = (() => {
-    try { return sessionStorage.getItem("receiptSplitterAccessCode") || ""; }
-    catch (_) { return ""; }
-  })();
-
   const state = {
     apiUrl: window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "https://api.receipts.adamhare.ca",
-    accessCode: storedAccessCode,
     authenticated: null,
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
@@ -97,29 +91,7 @@
     $("authModal").classList.add("hidden");
   }
 
-  function showConnectionSettings() {
-    $("accessCodeInput").value = state.accessCode;
-    $("settingsModal").classList.remove("hidden");
-    $("accessCodeInput").focus();
-  }
-
-  function hideConnectionSettings() {
-    $("settingsModal").classList.add("hidden");
-  }
-
-  function saveConnectionSettings() {
-    state.accessCode = $("accessCodeInput").value;
-    try {
-      if (state.accessCode) sessionStorage.setItem("receiptSplitterAccessCode", state.accessCode);
-      else sessionStorage.removeItem("receiptSplitterAccessCode");
-      toast(state.accessCode ? "Access code saved for this browser tab." : "Access code cleared.");
-    } catch (_) {
-      toast("Access code will work for this page, but browser storage is unavailable.");
-    }
-    hideConnectionSettings();
-  }
-
-  async function authenticateBeforeScan(authWindow) {
+  async function authenticateBeforeScan  async function authenticateBeforeScan(authWindow) {
     if (await refreshAccessStatus()) {
       try { authWindow?.close(); } catch (_) {}
       hideAuthModal();
@@ -323,6 +295,7 @@
   function capturePeople() {
     return getPersonRows().map((row) => ({
       personId: row.dataset.personId,
+      avatar: row.dataset.avatar,
       name: row.querySelector(".person-name-input").value,
       subtotal: row.querySelector(".person-subtotal").value,
       paid: row.querySelector(".person-paid").value
@@ -355,6 +328,7 @@
       customTip: $("customTipInput").value,
       selectedTipPercent,
       people: capturePeople(),
+      selectedPersonId,
       personSequence
     };
   }
@@ -381,6 +355,7 @@
   function resetPeople() {
     $("personsContainer").replaceChildren();
     personSequence = 0;
+    selectedPersonId = null;
     undoStack.length = 0;
     redoStack.length = 0;
     addPersonRow();
@@ -451,6 +426,7 @@
       box.classList.toggle("selected", Number(box.dataset.percent) === selectedTipPercent);
     });
     personSequence = snapshot.personSequence || 0;
+    selectedPersonId = snapshot.selectedPersonId || null;
     $("personsContainer").replaceChildren();
     (snapshot.people || []).forEach((person) => addPersonRow(person));
     updateUndoRedoButtons();
@@ -558,6 +534,8 @@
     state.items.forEach((item) => {
       if (!Array.isArray(item.assignedTo)) item.assignedTo = [];
       const row = node("div", "item-row");
+      row.dataset.itemId = item.id;
+      row.classList.toggle("person-item-highlight", Boolean(selectedPersonId && item.assignedTo.includes(selectedPersonId)));
 
       const name = node("input", "item-name");
       name.value = item.name;
@@ -566,11 +544,13 @@
       name.addEventListener("input", () => {
         item.name = name.value;
         syncBillCalculatorFromReceipt();
+        updatePersonCards();
         updateItemEstimateProgress();
       });
       name.addEventListener("change", () => {
         item.name = name.value.trim() || "Unnamed item";
         renderTotals();
+        updatePersonCards();
       });
 
       const quantity = node("input", "item-qty");
@@ -666,6 +646,7 @@
       row.append(name, quantity, price, taxLabel, remove);
 
       const tags = node("div", "item-tags");
+      tags.classList.toggle("person-item-tags-highlight", Boolean(selectedPersonId && item.assignedTo.includes(selectedPersonId)));
       tags.append(node("span", "item-tags-label", "SHARED WITH"));
       if (!people.length) tags.append(node("span", "item-tags-empty", "Add people in Split Bill"));
       people.forEach((personRow, index) => {
@@ -778,6 +759,7 @@
     $("receiptNote").classList.toggle("hidden", !messages.length);
     syncBillCalculatorFromReceipt();
     syncPersonTotalsFromTags();
+    updatePersonCards();
   }
 
   function renderAll() {
@@ -940,7 +922,74 @@
   }
 
   function getPersonRows() {
-    return Array.from(document.querySelectorAll("#personsContainer tr.person-row"));
+    return Array.from(document.querySelectorAll("#personsContainer .person-row"));
+  }
+
+  function selectPerson(personId) {
+    selectedPersonId = selectedPersonId === personId ? null : personId;
+    getPersonRows().forEach((card) => {
+      const selected = card.dataset.personId === selectedPersonId;
+      card.classList.toggle("selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+    });
+    renderItems();
+    if (selectedPersonId) {
+      const target = Array.from($("itemsList").querySelectorAll(".item-row"))
+        .find((itemRow) => itemRow.classList.contains("person-item-highlight"));
+      target?.scrollIntoView({ behavior: "smooth", block: "center" });
+    }
+  }
+
+  function updatePersonCards() {
+    getPersonRows().forEach((card) => {
+      const personId = card.dataset.personId;
+      const assignedItems = state.items.filter((item) =>
+        Array.isArray(item.assignedTo) && item.assignedTo.includes(personId));
+      const count = card.querySelector(".person-item-count");
+      const list = card.querySelector(".person-item-list");
+      count.textContent = assignedItems.length + (assignedItems.length === 1 ? " item" : " items");
+      list.replaceChildren();
+
+      if (!assignedItems.length) {
+        list.append(node("div", "person-no-items", "No items assigned"));
+      } else {
+        assignedItems.forEach((item) => {
+          const assigned = [...new Set(item.assignedTo || [])]
+            .filter((id) => getPersonRows().some((person) => person.dataset.personId === id));
+          const position = assigned.indexOf(personId);
+          const totalCents = toCents(itemTotal(item));
+          const base = assigned.length ? Math.trunc(totalCents / assigned.length) : 0;
+          let remainder = assigned.length ? totalCents - base * assigned.length : 0;
+          let portion = base;
+          for (let index = 0; index <= position; index++) {
+            const extra = remainder > 0 ? 1 : remainder < 0 ? -1 : 0;
+            if (index === position) portion = base + extra;
+            remainder -= extra;
+          }
+
+          const line = node("div", "person-item-line");
+          const details = node("div", "person-item-details");
+          details.append(node("span", "person-item-name", item.name || "Unnamed item"));
+          if (assigned.length > 1) {
+            const others = assigned.map((id) => {
+              const other = getPersonRows().find((person) => person.dataset.personId === id);
+              return other?.querySelector(".person-name-input").value.trim() || "Person";
+            }).filter((name, index) => assigned[index] !== personId);
+            details.append(node("span", "person-item-shared", "Split with " + others.join(", ")));
+          }
+          line.append(details, node("span", "person-item-amount", money(portion / 100)));
+          list.append(line);
+        });
+      }
+
+      const selected = card.dataset.personId === selectedPersonId;
+      card.classList.toggle("selected", selected);
+      card.setAttribute("aria-pressed", selected ? "true" : "false");
+      const totalInput = card.querySelector(".person-subtotal");
+      card.querySelector(".person-total-source").textContent =
+        assignedItems.length ? "Calculated from assigned items" : "Manual total";
+      totalInput.readOnly = assignedItems.length > 0;
+    });
   }
 
   function getTotalPaidSumCents() {
@@ -975,48 +1024,68 @@
     if (!data) personSequence += 1;
     const name = data?.name || ("Person " + personSequence);
 
-    const row = document.createElement("tr");
-    row.className = "person-row";
-    row.dataset.personId = data?.personId || newId();
+    const card = node("article", "person-card person-row");
+    card.dataset.personId = data?.personId || newId();
+    card.dataset.avatar = data?.avatar || randomPersonAvatar();
+    card.tabIndex = 0;
+    card.setAttribute("aria-label", name + "'s bill details");
+    card.setAttribute("aria-pressed", "false");
 
-    const nameCell = document.createElement("td");
+    const header = node("div", "person-card-header");
+    const avatar = node("span", "person-avatar", card.dataset.avatar);
+    avatar.setAttribute("aria-hidden", "true");
+    const identity = node("div", "person-card-identity");
     const nameField = node("input", "person-name-input");
     nameField.type = "text";
     nameField.value = name;
     nameField.maxLength = 20;
     nameField.autocomplete = "off";
-    nameField.setAttribute("aria-label", "Name");
-    const nameError = node("div", "error-message person-error");
-    nameCell.append(nameField, nameError);
+    nameField.setAttribute("aria-label", "Person name");
+    const count = node("span", "person-item-count", "0 items");
+    identity.append(nameField, count);
 
-    const subtotalCell = document.createElement("td");
-    const subtotalWrap = node("div", "input-wrapper person-field");
-    const subtotalPrefix = node("span", "currency-symbol", "$");
+    const remove = node("button", "delete-person-btn", "×");
+    remove.type = "button";
+    remove.setAttribute("aria-label", "Remove " + name);
+    header.append(avatar, identity, remove);
+
+    const fields = node("div", "person-card-fields");
+
+    const totalGroup = node("div", "person-card-field");
+    const totalLabel = node("label", "person-card-label", "Person Total");
+    const totalWrap = node("div", "input-wrapper person-field");
+    const totalPrefix = node("span", "currency-symbol", "$");
     const subtotalField = node("input", "person-subtotal");
     subtotalField.type = "text";
     subtotalField.inputMode = "decimal";
     subtotalField.placeholder = "0.00";
     subtotalField.autocomplete = "off";
-    subtotalField.dataset.max = String(MAX_AMOUNT);
-    subtotalWrap.append(subtotalPrefix, subtotalField);
-    subtotalCell.append(subtotalWrap, node("div", "error-message person-error"));
+    subtotalField.dataset.max = String(MAX_SUBTOTAL);
+    totalWrap.append(totalPrefix, subtotalField);
+    const totalSource = node("span", "person-total-source", "Manual total");
+    const totalError = node("div", "error-message person-error");
+    totalGroup.append(totalLabel, totalWrap, totalSource, totalError);
 
-    const paidCell = document.createElement("td");
+    const paidGroup = node("div", "person-card-field");
+    const paidLabel = node("label", "person-card-label", "Amount Paid");
     const paidWrap = node("div", "input-wrapper person-field");
     const paidPrefix = node("span", "currency-symbol", "$");
-    const paidField = node("input", "person-paid");
+    const paidField = node("input", "person-paid person-paid-field");
     paidField.type = "text";
     paidField.inputMode = "decimal";
     paidField.placeholder = "0.00";
     paidField.autocomplete = "off";
     paidField.dataset.max = String(MAX_AMOUNT);
     paidWrap.append(paidPrefix, paidField);
-    paidCell.append(paidWrap, node("div", "error-message person-error"));
+    const paidActions = node("div", "person-paid-actions");
     const paidFull = node("button", "paid-full-btn", "Paid full");
     paidFull.type = "button";
-    paidCell.append(paidFull);
+    paidActions.append(paidFull);
+    const paidError = node("div", "error-message person-error");
+    paidGroup.append(paidLabel, paidWrap, paidActions, paidError);
 
-    const owingCell = document.createElement("td");
+    const owingGroup = node("div", "person-card-field person-owing-field");
+    const owingLabel = node("label", "person-card-label", "Amount Owing");
     const owingWrap = node("div", "input-wrapper person-field");
     const owingPrefix = node("span", "currency-symbol", "$");
     const owingField = node("input", "person-owing owing-input");
@@ -1025,24 +1094,16 @@
     owingField.placeholder = "—";
     owingField.tabIndex = -1;
     owingWrap.append(owingPrefix, owingField);
-    owingCell.append(owingWrap);
+    const owingNote = node("span", "person-owing-note", "Calculated from total and paid");
+    owingGroup.append(owingLabel, owingWrap, owingNote);
 
-    const actionsCell = document.createElement("td");
-    const actions = node("div", "person-actions");
-    const remove = node("button", "delete-person-btn", "×");
-    remove.type = "button";
-    remove.setAttribute("aria-label", "Remove " + name);
-    actions.append(remove);
-    actionsCell.append(actions);
+    fields.append(totalGroup, paidGroup, owingGroup);
 
-    row.append(nameCell, subtotalCell, paidCell, owingCell, actionsCell);
+    const itemsSection = node("div", "person-card-items");
+    itemsSection.append(node("div", "person-card-items-heading", "Assigned items"));
+    itemsSection.append(node("div", "person-item-list"));
 
-    const transferRow = document.createElement("tr");
-    transferRow.className = "transfer-row";
-    const transferCell = document.createElement("td");
-    transferCell.colSpan = 5;
-    transferCell.append(node("div", "transfer-instructions"));
-    transferRow.append(transferCell);
+    card.append(header, fields, itemsSection);
 
     if (data) {
       if (data.name) nameField.value = data.name;
@@ -1050,9 +1111,20 @@
       if (data.paid) setInputValue(paidField, data.paid);
     }
 
+    card.addEventListener("click", (event) => {
+      if (event.target.closest("input, button, label")) return;
+      selectPerson(card.dataset.personId);
+    });
+    card.addEventListener("keydown", (event) => {
+      if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
+      event.preventDefault();
+      selectPerson(card.dataset.personId);
+    });
+
     nameField.addEventListener("input", () => {
       const clean = nameField.value.replace(/[^\p{L}\p{N} .'-]/gu, "").slice(0, 20);
       if (clean !== nameField.value) nameField.value = clean;
+      card.setAttribute("aria-label", (nameField.value.trim() || "Person") + "'s bill details");
       updateSplitBill();
       renderItems();
     });
@@ -1060,23 +1132,29 @@
     subtotalField.addEventListener("input", () => {
       filterNumericInput(subtotalField);
       const validation = validateAmount(subtotalField.value, MAX_SUBTOTAL);
-      setError(subtotalField, subtotalCell.querySelector(".person-error"), validation.valid ? null : validation.message);
+      setError(subtotalField, totalError, validation.valid ? null : validation.message);
       updateSplitBill();
     });
 
     paidField.addEventListener("input", () => {
       filterNumericInput(paidField);
       const validation = validateAmount(paidField.value, MAX_AMOUNT);
-      setError(paidField, paidCell.querySelector(".person-error"), validation.valid ? null : validation.message);
+      setError(paidField, paidError, validation.valid ? null : validation.message);
       updateSplitBill();
     });
 
     remove.addEventListener("click", () => {
       const rows = getPersonRows();
-      const index = rows.indexOf(row);
-      const personData = { personId: row.dataset.personId, name: nameField.value, subtotal: subtotalField.value, paid: paidField.value };
-      row.remove();
-      transferRow.remove();
+      const index = rows.indexOf(card);
+      const personData = {
+        personId: card.dataset.personId,
+        avatar: card.dataset.avatar,
+        name: nameField.value,
+        subtotal: subtotalField.value,
+        paid: paidField.value
+      };
+      card.remove();
+      if (selectedPersonId === personData.personId) selectedPersonId = null;
       recordDeletion(index, personData);
       renderItems();
       updateSplitBill();
@@ -1087,12 +1165,12 @@
       const billSubtotal = parseMoney($("billSubtotalInput").value);
       const amount = current ? current.amount : billSubtotal * HST_RATE;
       if (amount <= 0) return;
-      getPersonRows().forEach((otherRow) => {
-        if (otherRow === row) return;
-        const otherPaid = otherRow.querySelector(".person-paid");
+      getPersonRows().forEach((otherCard) => {
+        if (otherCard === card) return;
+        const otherPaid = otherCard.querySelector(".person-paid");
         setInputValue(otherPaid, "");
         otherPaid.classList.remove("error");
-        const error = otherRow.cells[2].querySelector(".person-error");
+        const error = otherCard.querySelector(".person-card-fields .person-error:last-child");
         if (error) setError(otherPaid, error, null);
       });
       setInputValue(paidField, amount.toFixed(2));
@@ -1104,17 +1182,13 @@
 
     const rows = getPersonRows();
     const before = Number.isInteger(insertIndex) ? rows[insertIndex] : null;
-    if (before) {
-      $("personsContainer").insertBefore(row, before);
-      $("personsContainer").insertBefore(transferRow, before);
-    } else {
-      $("personsContainer").append(row, transferRow);
-    }
+    if (before) $("personsContainer").insertBefore(card, before);
+    else $("personsContainer").append(card);
     updateSplitBill();
-    return row;
+    return card;
   }
 
-  function restoreDeletedPerson(action) {
+  function restoreDeletedPerson  function restoreDeletedPerson(action) {
     addPersonRow(action.personData, action.index);
     renderItems();
   }
@@ -1133,9 +1207,8 @@
     if (!action) return;
     const row = getPersonRows()[Math.min(action.index, getPersonRows().length - 1)];
     if (row) {
-      const transferRow = row.nextElementSibling;
       row.remove();
-      transferRow?.remove();
+      if (selectedPersonId === row.dataset.personId) selectedPersonId = null;
       undoStack.push(action);
       renderItems();
     }
@@ -1225,13 +1298,16 @@
 
   function updateAmountOwing() {
     const rows = getPersonRows();
-    document.querySelectorAll(".transfer-instructions").forEach((element) => {
-      element.classList.remove("show");
-      element.textContent = "";
-    });
+    const instructions = $("transferInstructions");
+    instructions.replaceChildren();
+    const showMessage = (message) => {
+      instructions.append(node("p", "transfer-empty", message));
+    };
+
     const totalPaid = getCurrentTotalPaid();
     if (!totalPaid || totalPaid.amount <= 0 || rows.length === 0) {
       rows.forEach(clearOwingField);
+      showMessage("Enter each person's amount paid to calculate who should transfer money.");
       return;
     }
 
@@ -1239,6 +1315,7 @@
     const paidSumCents = getTotalPaidSumCents();
     if (paidSumCents !== targetCents || paidSumCents <= 0) {
       rows.forEach(clearOwingField);
+      showMessage("Amounts paid must add up to " + money(targetCents / 100) + " before transfer instructions can be calculated.");
       return;
     }
 
@@ -1260,6 +1337,7 @@
     const anyTotal = people.some((person) => person.hasSubtotal);
     if (anyTotal && !totalSumMatches) {
       people.forEach((person) => clearOwingField(person.row));
+      showMessage("Person totals must add up to " + money(targetCents / 100) + " before transfer instructions can be calculated.");
       return;
     }
     const evenSplit = !anyTotal;
@@ -1294,26 +1372,42 @@
     });
 
     const netSum = people.reduce((sum, person) => sum + (person.participates ? person.netCents : 0), 0);
-    if (netSum !== 0 || namesDuplicate) return;
+    if (namesDuplicate) {
+      showMessage("Fix duplicate names before generating transfer instructions.");
+      return;
+    }
+    if (netSum !== 0) {
+      showMessage("The person totals and amounts paid do not balance yet. Check the amounts above.");
+      return;
+    }
+
     const debtors = people.filter((person) => person.participates && person.netCents > 0)
       .map((person) => ({ idx: person.idx, name: person.name, amount: person.netCents }));
     const creditors = people.filter((person) => person.participates && person.netCents < 0)
       .map((person) => ({ idx: person.idx, name: person.name, amount: -person.netCents }));
     const transfers = planTransfers(debtors, creditors);
+    const rowsOut = [];
     people.forEach((person) => {
-      if (person.participates && person.netCents > 0 && transfers.has(person.idx)) {
-        const transferNode = person.row.nextElementSibling.querySelector(".transfer-instructions");
-        transferNode.innerHTML = transfers.get(person.idx).map((transfer) =>
-          '<span class="transfer-name">' + escapeHtml(person.name) + '</span> transfer ' +
-          '<span class="transfer-name">' + escapeHtml(transfer.name) + '</span> ' +
-          '<span class="transfer-amount">$' + formatNumber(transfer.cents / 100) + '</span>.'
-        ).join("<br>");
-        transferNode.classList.add("show");
-      }
+      if (!person.participates || person.netCents <= 0 || !transfers.has(person.idx)) return;
+      transfers.get(person.idx).forEach((transfer) => {
+        const line = node("div", "transfer-instruction-row");
+        line.append(
+          node("span", "transfer-person", person.name),
+          node("span", "transfer-arrow", "→"),
+          node("span", "transfer-person", transfer.name),
+          node("strong", "transfer-amount", money(transfer.cents / 100))
+        );
+        rowsOut.push(line);
+      });
     });
+    if (!rowsOut.length) {
+      showMessage("Everyone is settled up. No transfers are needed.");
+      return;
+    }
+    rowsOut.forEach((line) => instructions.append(line));
   }
 
-  function updateProgressBars() {
+  function updateProgressBars()  function updateProgressBars() {
     const fmt = (cents) => formatNumber(cents / 100);
     const totalPaid = getCurrentTotalPaid();
     const targetCents = totalPaid ? Math.round(totalPaid.amount * 100) : 0;
@@ -1389,7 +1483,7 @@
 
   function syncPersonTotalsFromTags() {
     const rows = getPersonRows();
-    if (!rows.length || !state.items.length) return;
+    if (!rows.length) return;
     const rowById = new Map(rows.map((row) => [row.dataset.personId, row]));
     const ids = [...rowById.keys()];
     const autoTotals = new Map(ids.map((id) => [id, 0]));
@@ -1444,6 +1538,7 @@
     updateProgressBars();
     updateAmountOwing();
     updatePaidValidation();
+    updatePersonCards();
     $("addPersonBtn").disabled = getPersonRows().length >= 20;
     updateUndoRedoButtons();
   }
@@ -1628,7 +1723,6 @@
     $("backReceiptButton").disabled = true;
 
     const headers = { "Content-Type": "application/json" };
-    if (state.accessCode) headers["X-App-Password"] = state.accessCode;
     const combined = {
       merchant: null, date: null, currency: null, items: [],
       subtotal: null, tax: null, tip: null, fees: null, discounts: null, total: null, notes: []
@@ -1760,17 +1854,7 @@
     input.value = "";
     if (file) chooseFile(file);
   }
-  $("settingsButton").addEventListener("click", showConnectionSettings);
-  $("closeSettingsButton").addEventListener("click", hideConnectionSettings);
-  $("saveSettingsButton").addEventListener("click", saveConnectionSettings);
-  $("settingsModal").addEventListener("click", (event) => {
-    if (event.target === $("settingsModal")) hideConnectionSettings();
-  });
-  window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !$("settingsModal").classList.contains("hidden")) hideConnectionSettings();
-  });
-
-  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
+  $("cameraButton").addEventListener("click"  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
   $("cameraInput").addEventListener("change", () => handleImageInput($("cameraInput")));
   $("fileInput").addEventListener("change", () => handleImageInput($("fileInput")));
