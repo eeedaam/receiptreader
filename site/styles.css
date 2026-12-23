@@ -561,3 +561,24 @@ input.error { border-color: #d33 !important; }
   .transfer-person { font-size:10px; }
   .transfer-amount { font-size:11px; }
 }
+
+
+/* Persistent Paid full state */
+.person-card .paid-full-btn.active {
+  color:#fff;
+  background:linear-gradient(110deg,#246b3b 0%,#43a65e 32%,#2e8748 62%,#246b3b 100%);
+  background-size:260% 100%;
+  box-shadow:0 2px 8px rgba(37,112,61,.22);
+  animation:paid-full-shimmer 2.8s ease-in-out infinite;
+}
+.person-card .paid-full-btn.active:focus-visible {
+  outline-color:#246b3b;
+  outline-offset:3px;
+}
+@keyframes paid-full-shimmer {
+  0% { background-position:100% 50%; }
+  100% { background-position:0% 50%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .person-card .paid-full-btn.active { animation:none; background-position:50% 50%; }
+}
