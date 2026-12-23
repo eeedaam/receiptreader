@@ -1858,7 +1858,7 @@
     input.value = "";
     if (file) chooseFile(file);
   }
-  $("cameraButton").addEventListener("click"  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
+  $("cameraButton").addEventListener("click", () => $("cameraInput").click());
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
   $("cameraInput").addEventListener("change", () => handleImageInput($("cameraInput")));
   $("fileInput").addEventListener("change", () => handleImageInput($("fileInput")));
