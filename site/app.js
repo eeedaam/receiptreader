@@ -39,6 +39,10 @@
   let selectedTipPercent = null;
   let personSequence = 0;
   let namesDuplicate = false;
+  let selectedPersonId = null;
+  const PERSON_ANIMALS = ["🐻", "🐼", "🦊", "🐸", "🐵", "🐨", "🐯", "🐰", "🐶", "🐱",
+    "🦁", "🐷", "🐮", "🐧", "🦉", "🐢", "🦄", "🐙", "🦝", "🦒"];
+  const randomPersonAvatar = () => PERSON_ANIMALS[Math.floor(Math.random() * PERSON_ANIMALS.length)];
   const undoStack = [];
   const redoStack = [];
 
@@ -1188,7 +1192,7 @@
     return card;
   }
 
-  function restoreDeletedPerson  function restoreDeletedPerson(action) {
+  function restoreDeletedPerson(action) {
     addPersonRow(action.personData, action.index);
     renderItems();
   }
@@ -1407,7 +1411,7 @@
     rowsOut.forEach((line) => instructions.append(line));
   }
 
-  function updateProgressBars()  function updateProgressBars() {
+  function updateProgressBars() {
     const fmt = (cents) => formatNumber(cents / 100);
     const totalPaid = getCurrentTotalPaid();
     const targetCents = totalPaid ? Math.round(totalPaid.amount * 100) : 0;
