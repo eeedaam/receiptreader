@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#f6f5f1">
   <meta name="description" content="Calculate a tip and split a receipt between everyone at the table.">
   <title>Receipts</title>
-  <link rel="stylesheet" href="./styles.css?v=20261222-3">
+  <link rel="stylesheet" href="./styles.css?v=20261222-4">
   <script src="./config.js"></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#top" aria-label="Receipts home">Receipts</a>
+      <button id="settingsButton" class="text-button settings-button" type="button" aria-haspopup="dialog">Connection settings</button>
     </header>
 
     <main id="top">
@@ -196,6 +197,21 @@
     </main>
   </div>
 
+  <div class="modal-backdrop settings-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card settings-modal">
+      <div class="settings-heading">
+        <h2 id="settingsTitle">Connection settings</h2>
+        <button id="closeSettingsButton" class="text-button" type="button">Close</button>
+      </div>
+      <label for="accessCodeInput" class="settings-label">Shared access code</label>
+      <input id="accessCodeInput" class="settings-input" type="password" autocomplete="current-password" maxlength="256" placeholder="Only required for private group access">
+      <p class="settings-help">Only enter a code if the app owner enabled one. It is kept in this browser tab and sent to the receipt service over HTTPS. Leave it blank and save to clear it.</p>
+      <div class="settings-actions">
+        <button id="saveSettingsButton" class="primary-button" type="button">Save settings</button>
+      </div>
+    </div>
+  </div>
+
   <div class="modal-backdrop auth-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authTitle">
     <div class="modal-card auth-modal">
       <div class="auth-spinner" aria-hidden="true"></div>
@@ -205,6 +221,6 @@
   </div>
 
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261222-3"></script>
+  <script src="./app.js?v=20261222-4"></script>
 </body>
 </html>

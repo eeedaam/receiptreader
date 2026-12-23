@@ -361,3 +361,20 @@ input.error { border-color: #d33 !important; }
   .item-editor-actions { align-items:center; }
   .copy-items-button { min-height:32px; }
 }
+
+
+/* Connection settings and keyboard focus */
+.topbar { justify-content: space-between; }
+.settings-button { font-size: 12px; white-space: nowrap; }
+.settings-modal { width: min(100%, 420px); }
+.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.settings-heading h2 { margin: 0; font-size: 18px; }
+.settings-label { display: block; margin-bottom: 6px; color: #555; font-size: 12px; font-weight: 700; }
+.settings-input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe4dc; border-radius: 8px; background: #fff; color: var(--ink); font-size: 14px; }
+.settings-input:focus { border-color: var(--green); outline: none; }
+.settings-help { color: #777d75; font-size: 11px; line-height: 1.55; margin: 9px 0 16px; }
+.settings-actions { display: flex; justify-content: flex-end; }
+:focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
+@media (max-width: 420px) {
+  .settings-button { font-size: 11px; }
+}

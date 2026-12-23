@@ -1,6 +1,7 @@
 const MODEL = "@cf/meta/llama-3.2-11b-vision-instruct";
 const MAX_BODY_BYTES = 8 * 1024 * 1024;
 const MAX_IMAGE_CHARS = 7_500_000;
+const MAX_RECEIPT_AMOUNT = 1_000_000;
 
 const INSTRUCTIONS = `Read the receipt image and return ONLY one valid JSON object. Do not write a heading, introduction, explanation, Markdown, bullet list, or code fence. Your entire response must begin with { and end with }. If some fields are unknown, use null or an empty array; never switch to prose.
 
@@ -42,7 +43,8 @@ Rules:
 
 function originAllowed(origin, env) {
   const allowed = String(env.ALLOWED_ORIGINS || "").split(",").map((s) => s.trim()).filter(Boolean);
-  return allowed.includes("*") || allowed.includes(origin);
+  // Credentialed browser requests must use an explicit origin, never "*".
+  return Boolean(origin) && allowed.includes(origin);
 }
 
 function cors(request, env) {
@@ -55,7 +57,7 @@ function cors(request, env) {
     "Access-Control-Max-Age": "86400"
   });
   if (allowed) {
-    headers.set("Access-Control-Allow-Origin", originAllowed("*", env) ? "*" : origin);
+    headers.set("Access-Control-Allow-Origin", origin);
     headers.set("Access-Control-Allow-Credentials", "true");
   }
   return headers;
@@ -66,6 +68,8 @@ function response(data, status, headers) {
   h.set("Content-Type", "application/json; charset=utf-8");
   h.set("Cache-Control", "no-store");
   h.set("X-Content-Type-Options", "nosniff");
+  h.set("X-Frame-Options", "DENY");
+  h.set("Referrer-Policy", "no-referrer");
   return new Response(JSON.stringify(data), { status, headers: h });
 }
 
@@ -78,7 +82,9 @@ function safeEqual(a, b) {
 
 async function readLimited(request) {
   const declared = Number(request.headers.get("Content-Length") || 0);
-  if (declared > MAX_BODY_BYTES) throw new Error("Upload too large. Use a smaller receipt image.");
+  if (declared > MAX_BODY_BYTES) {
+    throw Object.assign(new Error("Upload too large. Use a smaller receipt image."), { status: 413 });
+  }
   if (!request.body) throw new Error("Request body is empty.");
   const reader = request.body.getReader();
   const chunks = [];
@@ -90,7 +96,7 @@ async function readLimited(request) {
       size += part.value.byteLength;
       if (size > MAX_BODY_BYTES) {
         await reader.cancel();
-        throw new Error("Upload too large. Use a smaller receipt image.");
+        throw Object.assign(new Error("Upload too large. Use a smaller receipt image."), { status: 413 });
       }
       chunks.push(part.value);
     }
@@ -101,6 +107,40 @@ async function readLimited(request) {
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   return new TextDecoder().decode(bytes);
+}
+
+function validImageDataUrl(value) {
+  if (typeof value !== "string" || value.length > MAX_IMAGE_CHARS) return false;
+  const match = /^data:image\/(jpeg|jpg|png|webp);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(value);
+  if (!match) return false;
+  const mime = match[1].toLowerCase();
+  const encoded = match[2];
+  if (encoded.length % 4 !== 0) return false;
+
+  let binary;
+  try {
+    binary = atob(encoded);
+  } catch (_) {
+    return false;
+  }
+  if (mime === "jpeg" || mime === "jpg") {
+    return binary.length >= 3 &&
+      binary.charCodeAt(0) === 0xff &&
+      binary.charCodeAt(1) === 0xd8 &&
+      binary.charCodeAt(2) === 0xff;
+  }
+  if (mime === "png") {
+    return binary.length >= 8 &&
+      binary.charCodeAt(0) === 0x89 &&
+      binary.slice(1, 4) === "PNG" &&
+      binary.charCodeAt(4) === 0x0d &&
+      binary.charCodeAt(5) === 0x0a &&
+      binary.charCodeAt(6) === 0x1a &&
+      binary.charCodeAt(7) === 0x0a;
+  }
+  return binary.length >= 12 &&
+    binary.slice(0, 4) === "RIFF" &&
+    binary.slice(8, 12) === "WEBP";
 }
 
 function modelText(result) {
@@ -181,7 +221,9 @@ function parseModelJson(value) {
 function money(value) {
   if (value === null || value === undefined || value === "") return null;
   const n = Number(value);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : null;
+  if (!Number.isFinite(n) || Math.abs(n) > MAX_RECEIPT_AMOUNT) return null;
+  const rounded = Math.round(n * 100) / 100;
+  return Number.isFinite(rounded) ? rounded : null;
 }
 
 function normalize(parsed) {
@@ -215,6 +257,11 @@ function normalize(parsed) {
     const line = money(rawLine);
     const rawUnit = item.unit_price ?? item.unitPrice ?? item.price_each ?? item.priceEach;
     const unit = money(rawUnit);
+    const hasRawLine = rawLine !== null && rawLine !== undefined && rawLine !== "";
+    const hasRawUnit = rawUnit !== null && rawUnit !== undefined && rawUnit !== "";
+    // Do not turn implausibly large AI numbers into zero-priced line items.
+    if ((hasRawLine && line === null && Number.isFinite(Number(rawLine))) ||
+        (hasRawUnit && unit === null && Number.isFinite(Number(rawUnit)))) return [];
 
     // Negative line amounts are credits, not purchased items. Preserve them
     // in the receipt-level discount total instead of assigning them to a product.
@@ -245,7 +292,7 @@ function normalize(parsed) {
     tax: money(source.tax ?? source.sales_tax),
     tip: money(source.tip ?? source.gratuity),
     fees: money(source.fees ?? source.service_charge ?? source.serviceCharge),
-    discounts: Math.round(Math.max(sourceDiscounts || 0, detectedDiscounts) * 100) / 100 || null,
+    discounts: money(Math.max(sourceDiscounts || 0, detectedDiscounts)) || null,
     total: money(source.total ?? source.grand_total ?? source.grandTotal),
     notes: Array.isArray(source.notes) ? source.notes.map((n) => String(n).slice(0, 240)).slice(0, 12) : []
   };
@@ -301,20 +348,23 @@ export default {
     if (!signedInEmail) {
       return response({ error: "Sign in with the button at the top of the page before scanning a receipt." }, 401, headers);
     }
+    // Rate-limit before checking the optional shared code so incorrect guesses
+    // consume the same per-IP budget as successful scans.
+    if (env.RECEIPT_LIMITER) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown-client";
+      const limit = await env.RECEIPT_LIMITER.limit({ key: ip });
+      if (!limit.success) return response({ error: "Too many scans in a short period. Wait a minute and try again." }, 429, headers);
+    }
     if (env.APP_PASSWORD) {
       const supplied = request.headers.get("X-App-Password") || "";
       if (!safeEqual(supplied, env.APP_PASSWORD)) {
         return response({ error: "This app requires an access code. Add it in Settings and try again." }, 401, headers);
       }
     }
-    if (env.RECEIPT_LIMITER) {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown-client";
-      const limit = await env.RECEIPT_LIMITER.limit({ key: ip });
-      if (!limit.success) return response({ error: "Too many scans in a short period. Wait a minute and try again." }, 429, headers);
-    }
 
     try {
-      if (!(request.headers.get("Content-Type") || "").toLowerCase().includes("application/json")) {
+      const contentType = request.headers.get("Content-Type") || "";
+      if (!/^application\/json(?:\s*;|$)/i.test(contentType)) {
         return response({ error: "Send JSON containing an image data URL." }, 415, headers);
       }
       let body;
@@ -327,8 +377,8 @@ export default {
       if (typeof image !== "string" || image.length > MAX_IMAGE_CHARS) {
         return response({ error: "No image was provided, or the image is too large." }, 400, headers);
       }
-      if (!/^data:image\/(jpeg|jpg|png|webp);base64,[A-Za-z0-9+/=\r\n]+$/i.test(image)) {
-        return response({ error: "Unsupported image format. Use JPG, PNG, or WebP." }, 400, headers);
+      if (!validImageDataUrl(image)) {
+        return response({ error: "Unsupported or invalid image. Use a valid JPG, PNG, or WebP image." }, 400, headers);
       }
       if (!env.AI) return response({ error: "Workers AI binding is missing. Check worker configuration." }, 503, headers);
 
@@ -356,7 +406,7 @@ export default {
         const sectionLabel = section ? `section ${section.index}/${section.total}` : "the receipt";
         // Include a short, escaped excerpt so failures can be diagnosed from
         // the app without exposing the full model response or server secrets.
-        const excerpt = String(rawModelText || "").replace(/\\s+/g, " ").slice(0, 700);
+        const excerpt = String(rawModelText || "").replace(/\s+/g, " ").slice(0, 700);
         throw new Error(`AI response for ${sectionLabel} was not valid JSON. Model output begins: ${excerpt || "[empty response]"}`);
       }
       const receipt = normalize(parsedModelOutput);
@@ -366,6 +416,7 @@ export default {
       return response({ receipt, model: MODEL }, 200, headers);
     } catch (error) {
       const message = String(error?.message || "Unknown error");
+      if (error?.status === 413) return response({ error: message }, 413, headers);
       const licence = /license|licence|accept|forbidden|403|5035/i.test(message);
       return response({
         error: licence

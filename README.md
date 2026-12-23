@@ -55,7 +55,7 @@ For a private group, you can additionally enable a shared access code. After the
 npx wrangler secret put APP_PASSWORD --config worker/wrangler.jsonc
 ```
 
-Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it under the gear icon → **Connection settings**. The value is sent in a request header over HTTPS and is kept only for the current browser session. To disable this requirement, remove the secret with:
+Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it using **Connection settings** in the page header. The value is sent in a request header over HTTPS and is kept only for the current browser tab. Leave the field blank and save to clear it. To disable this requirement, remove the secret with:
 
 ```bash
 npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc
@@ -142,7 +142,8 @@ The app uses CAD. The split is not considered complete while any item remains un
 - Receipt images are prepared in the browser, preserving their readable width. Long, narrow receipts are automatically split into overlapping sections and sent to the Worker one at a time; short images are sent as a single section. Overlap helps keep item descriptions and prices together at crop boundaries, and matching items repeated across adjacent sections are deduplicated. Images and extracted data remain in browser memory only; image sections are sent to your Cloudflare Worker over HTTPS for AI processing.
 - This project does not upload receipts to a database or object store and does not save receipt data to local storage. Refreshing or closing the page clears the in-memory receipt.
 - The image is processed by Cloudflare Workers AI. This is not on-device AI. Cloudflare's model listing marks the selected Llama Vision model as **zero data retention**, but review Cloudflare's [Workers AI data usage documentation](https://developers.cloudflare.com/workers-ai/platform/data-usage/) and the model licence before sending sensitive receipts.
-- The Worker restricts browser origins using `ALLOWED_ORIGINS`, validates image data and request size, and applies a basic per-IP rate limit. It also requires a verified Cloudflare Access identity (`ctx.access.getIdentity()`) before processing a receipt. CORS is not authentication; the Worker performs its own Access identity check before calling Workers AI.
+- The Worker restricts browser origins using the exact `ALLOWED_ORIGINS` allowlist (do not use `*`), validates image data and request size, bounds model-returned monetary values, and applies a basic per-IP rate limit. The browser rejects decoded images above 40 megapixels before cropping. The Worker also requires a verified Cloudflare Access identity (`ctx.access.getIdentity()`) before processing a receipt. CORS is not authentication; the Worker performs its own Access identity check before calling Workers AI.
+- Cloudflare Pages serves the frontend with a Content Security Policy and standard browser security headers from `site/_headers`.
 - Never put a Cloudflare API token or other secret in `site/`. The frontend is public by design.
 
 ## Free-tier note
