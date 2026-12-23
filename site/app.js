@@ -929,15 +929,15 @@
     return Array.from(document.querySelectorAll("#personsContainer .person-row"));
   }
 
-  function selectPerson(personId) {
-    selectedPersonId = selectedPersonId === personId ? null : personId;
+  function selectPerson(personId, scrollToItem = true) {
+    selectedPersonId = selectedPersonId === personId && scrollToItem ? null : personId;
     getPersonRows().forEach((card) => {
       const selected = card.dataset.personId === selectedPersonId;
       card.classList.toggle("selected", selected);
       card.setAttribute("aria-pressed", selected ? "true" : "false");
     });
     renderItems();
-    if (selectedPersonId) {
+    if (selectedPersonId && scrollToItem) {
       const target = Array.from($("itemsList").querySelectorAll(".item-row"))
         .find((itemRow) => itemRow.classList.contains("person-item-highlight"));
       target?.scrollIntoView({ behavior: "smooth", block: "center" });
@@ -1116,8 +1116,9 @@
     }
 
     card.addEventListener("click", (event) => {
-      if (event.target.closest("input, button, label")) return;
-      selectPerson(card.dataset.personId);
+      if (event.target.closest(".delete-person-btn")) return;
+      const clickedControl = event.target.closest("input, button, label");
+      selectPerson(card.dataset.personId, !clickedControl);
     });
     card.addEventListener("keydown", (event) => {
       if (event.target !== card || (event.key !== "Enter" && event.key !== " ")) return;
