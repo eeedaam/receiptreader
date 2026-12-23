@@ -42,7 +42,13 @@
   let selectedPersonId = null;
   const PERSON_ANIMALS = ["🐻", "🐼", "🦊", "🐸", "🐵", "🐨", "🐯", "🐰", "🐶", "🐱",
     "🦁", "🐷", "🐮", "🐧", "🦉", "🐢", "🦄", "🐙", "🦝", "🦒"];
-  const randomPersonAvatar = () => PERSON_ANIMALS[Math.floor(Math.random() * PERSON_ANIMALS.length)];
+  function getAvailablePersonAvatar(preferred, name) {
+    const used = new Set(getPersonRows().map((card) => card.dataset.avatar).filter(Boolean));
+    if (preferred && PERSON_ANIMALS.includes(preferred) && !used.has(preferred)) return preferred;
+    const available = PERSON_ANIMALS.filter((animal) => !used.has(animal));
+    if (!available.length) return String(name || "?").trim().charAt(0).toLocaleUpperCase() || "?";
+    return available[Math.floor(Math.random() * available.length)];
+  }
   const undoStack = [];
   const redoStack = [];
 
@@ -300,6 +306,7 @@
     return getPersonRows().map((row) => ({
       personId: row.dataset.personId,
       avatar: row.dataset.avatar,
+      paidFull: row.dataset.paidFull === "true",
       name: row.querySelector(".person-name-input").value,
       subtotal: row.querySelector(".person-subtotal").value,
       paid: row.querySelector(".person-paid").value
@@ -993,6 +1000,12 @@
       card.querySelector(".person-total-source").textContent =
         assignedItems.length ? "Calculated from assigned items" : "Manual total";
       totalInput.readOnly = assignedItems.length > 0;
+
+      const paidFullButton = card.querySelector(".paid-full-btn");
+      const paidFull = card.dataset.paidFull === "true";
+      paidFullButton.classList.toggle("active", paidFull);
+      paidFullButton.setAttribute("aria-pressed", paidFull ? "true" : "false");
+      paidFullButton.textContent = paidFull ? "✓ Paid full" : "Paid full";
     });
   }
 
@@ -1030,7 +1043,8 @@
 
     const card = node("article", "person-card person-row");
     card.dataset.personId = data?.personId || newId();
-    card.dataset.avatar = data?.avatar || randomPersonAvatar();
+    card.dataset.avatar = getAvailablePersonAvatar(data?.avatar, name);
+    card.dataset.paidFull = data?.paidFull === true || data?.paidFull === "true" ? "true" : "false";
     card.tabIndex = 0;
     card.setAttribute("aria-label", name + "'s bill details");
     card.setAttribute("aria-pressed", "false");
@@ -1085,7 +1099,7 @@
     const paidFull = node("button", "paid-full-btn", "Paid full");
     paidFull.type = "button";
     paidActions.append(paidFull);
-    const paidError = node("div", "error-message person-error");
+    const paidError = node("div", "error-message person-error person-paid-error");
     paidGroup.append(paidLabel, paidWrap, paidActions, paidError);
 
     const owingGroup = node("div", "person-card-field person-owing-field");
@@ -1143,6 +1157,7 @@
 
     paidField.addEventListener("input", () => {
       filterNumericInput(paidField);
+      if (card.dataset.paidFull === "true") card.dataset.paidFull = "false";
       const validation = validateAmount(paidField.value, MAX_AMOUNT);
       setError(paidField, paidError, validation.valid ? null : validation.message);
       updateSplitBill();
@@ -1154,6 +1169,7 @@
       const personData = {
         personId: card.dataset.personId,
         avatar: card.dataset.avatar,
+        paidFull: card.dataset.paidFull === "true",
         name: nameField.value,
         subtotal: subtotalField.value,
         paid: paidField.value
@@ -1172,12 +1188,14 @@
       if (amount <= 0) return;
       getPersonRows().forEach((otherCard) => {
         if (otherCard === card) return;
+        otherCard.dataset.paidFull = "false";
         const otherPaid = otherCard.querySelector(".person-paid");
         setInputValue(otherPaid, "");
         otherPaid.classList.remove("error");
-        const error = otherCard.querySelector(".person-card-fields .person-error:last-child");
+        const error = otherCard.querySelector(".person-paid-error");
         if (error) setError(otherPaid, error, null);
       });
+      card.dataset.paidFull = "true";
       setInputValue(paidField, amount.toFixed(2));
       updateSplitBill();
     });
@@ -1537,8 +1555,22 @@
     });
   }
 
+  function syncPaidFullAmounts() {
+    const current = getCurrentTotalPaid();
+    const amount = current ? current.amount : 0;
+    getPersonRows().forEach((card) => {
+      if (card.dataset.paidFull !== "true") return;
+      const paidField = card.querySelector(".person-paid");
+      setInputValue(paidField, formatNumber(amount));
+      paidField.classList.remove("error");
+      const error = card.querySelector(".person-paid-error");
+      if (error) setError(paidField, error, null);
+    });
+  }
+
   function updateSplitBill() {
     syncPersonTotalsFromTags();
+    syncPaidFullAmounts();
     validateNames();
     updateProgressBars();
     updateAmountOwing();
