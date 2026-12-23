@@ -57,7 +57,7 @@ If you previously configured the `APP_PASSWORD` Worker secret, the updated Worke
 npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc
 ```
 
-## 3. Deploy the Worker## 3. Deploy the Worker
+## 3. Deploy the Worker
 
 This repository keeps the Worker source under `worker/`, while `package.json` is at the repository root. In the Cloudflare dashboard, open **Workers & Pages → receiptreader → Settings → Build** and use:
 
