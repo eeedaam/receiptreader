@@ -52,6 +52,7 @@
   let cameraStream = null;
   let receiptSnapshot = null;
   let selectedTipPercent = null;
+  let receiptTipEditing = false;
   let personSequence = 0;
   let namesDuplicate = false;
   let selectedPersonId = null;
@@ -828,7 +829,7 @@
     $("itemsSubtotal").textContent = money(subtotal());
     $("taxInput").value = formatNumber(state.tax);
     $("tipInput").value = formatNumber(state.tip);
-    $("tipInput").readOnly = parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null;
+    $("tipInput").readOnly = !receiptTipEditing && (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null);
     $("adjustmentInput").value = formatNumber(state.adjustment);
     $("grandTotal").textContent = money(receiptTotal());
 
@@ -2010,8 +2011,15 @@
   $("billSubtotalInput").addEventListener("input", handleBillSubtotalInput);
   $("billTotalInput").addEventListener("input", handleBillTotalInput);
   $("customTipInput").addEventListener("input", handleCustomTipInput);
+  $("tipInput").addEventListener("focus", () => {
+    if (parseMoney($("customTipInput").value) <= 0 && selectedTipPercent === null) receiptTipEditing = true;
+  });
+  $("tipInput").addEventListener("blur", () => {
+    receiptTipEditing = false;
+    updateTipDisplay();
+  });
   $("tipInput").addEventListener("input", () => {
-    if (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null) return;
+    if (selectedTipPercent !== null || (parseMoney($("customTipInput").value) > 0 && !receiptTipEditing)) return;
     filterNumericInput($("tipInput"));
     const validation = validateAmount($("tipInput").value, MAX_AMOUNT);
     if (!validation.valid) return;
