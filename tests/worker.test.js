@@ -38,7 +38,7 @@ function accessContext(email = "tester@example.com") {
   return { access: { getIdentity: async () => ({ email }) } };
 }
 
-function makePost(body, { contentType = "application/json", contentLength, accessCode } = {}) {
+function makePost(body, { contentType = "application/json", contentLength } = {}) {
   const headers = {
     Origin: ORIGIN,
     "Content-Type": contentType
@@ -62,6 +62,7 @@ test("preflight reflects only the exact configured origin", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), ORIGIN);
   assert.equal(response.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.equal(response.headers.get("Access-Control-Allow-Headers"), "Content-Type");
 });
 
 test("wildcard CORS configuration is not accepted for credentialed requests", async () => {
