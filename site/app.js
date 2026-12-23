@@ -252,12 +252,17 @@
   }
 
   function addItem(data = {}) {
+    const rawLineTotal = data.lineTotal;
+    const numericLineTotal = rawLineTotal === null || rawLineTotal === undefined ? null : Number(rawLineTotal);
+    const lineTotal = numericLineTotal !== null && Number.isFinite(numericLineTotal)
+      ? Math.max(0, Math.min(MAX_LINE_TOTAL, roundMoney(numericLineTotal)))
+      : null;
     state.items.push({
       id: newId(),
       name: String(data.name || "New item").slice(0, 160),
       quantity: Math.max(1, Math.min(100, Math.round(Number(data.quantity) || 1))),
       unitPrice: Math.max(0, Math.min(MAX_AMOUNT, roundMoney(data.unitPrice))),
-      lineTotal: data.lineTotal === null || data.lineTotal === undefined ? null : roundMoney(data.lineTotal),
+      lineTotal,
       taxable: data.taxable !== false,
       assignedTo: Array.isArray(data.assignedTo) ? [...new Set(data.assignedTo)] : []
     });
