@@ -4,11 +4,16 @@
   const HST_RATE = 1.13;
   const MAX_AMOUNT = 9999.99;
   const MAX_SUBTOTAL = 9999.99;
-  localStorage.removeItem("receiptSplitterApiUrl");
+  const MAX_LINE_TOTAL = MAX_AMOUNT * 100;
+  const MAX_IMAGE_PIXELS = 40_000_000;
+  const storedAccessCode = (() => {
+    try { return sessionStorage.getItem("receiptSplitterAccessCode") || ""; }
+    catch (_) { return ""; }
+  })();
 
   const state = {
     apiUrl: window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "https://api.receipts.adamhare.ca",
-    accessCode: sessionStorage.getItem("receiptSplitterAccessCode") || "",
+    accessCode: storedAccessCode,
     authenticated: null,
     images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
     items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
@@ -18,8 +23,11 @@
 
   const roundMoney = (n) => Math.round((Number(n) || 0) * 100) / 100;
   const toCents = (n) => Math.round(roundMoney(n) * 100);
-  const itemTotal = (item) => item.lineTotal !== null && item.lineTotal !== undefined
-    ? roundMoney(item.lineTotal) : roundMoney(item.quantity * item.unitPrice);
+  const itemTotal = (item) => {
+    const value = item.lineTotal !== null && item.lineTotal !== undefined
+      ? Number(item.lineTotal) : Number(item.quantity) * Number(item.unitPrice);
+    return Number.isFinite(value) ? roundMoney(Math.max(0, Math.min(MAX_LINE_TOTAL, value))) : 0;
+  };
   const itemTaxCents = (item) => item.taxable === false ? 0 : Math.round(itemTotal(item) * 100 * (HST_RATE - 1));
   function recalculateItemTax() {
     state.tax = roundMoney(state.items.reduce((sum, item) => sum + itemTaxCents(item), 0) / 100);
@@ -87,6 +95,28 @@
 
   function hideAuthModal() {
     $("authModal").classList.add("hidden");
+  }
+
+  function showConnectionSettings() {
+    $("accessCodeInput").value = state.accessCode;
+    $("settingsModal").classList.remove("hidden");
+    $("accessCodeInput").focus();
+  }
+
+  function hideConnectionSettings() {
+    $("settingsModal").classList.add("hidden");
+  }
+
+  function saveConnectionSettings() {
+    state.accessCode = $("accessCodeInput").value;
+    try {
+      if (state.accessCode) sessionStorage.setItem("receiptSplitterAccessCode", state.accessCode);
+      else sessionStorage.removeItem("receiptSplitterAccessCode");
+      toast(state.accessCode ? "Access code saved for this browser tab." : "Access code cleared.");
+    } catch (_) {
+      toast("Access code will work for this page, but browser storage is unavailable.");
+    }
+    hideConnectionSettings();
   }
 
   async function authenticateBeforeScan(authWindow) {
@@ -437,6 +467,11 @@
     if (file.size > 10 * 1024 * 1024) throw new Error("Image must be smaller than 10 MB.");
     const bitmap = await createImageBitmap(file);
     try {
+      if (!Number.isFinite(bitmap.width * bitmap.height) ||
+          bitmap.width < 1 || bitmap.height < 1 ||
+          bitmap.width * bitmap.height > MAX_IMAGE_PIXELS) {
+        throw new Error("This image has too many pixels to process. Resize it or take a lower-resolution photo.");
+      }
       // Preserve receipt text: limit width, not the long dimension.
       const scale = Math.min(1, 1600 / bitmap.width);
       const width = Math.max(1, Math.round(bitmap.width * scale));
@@ -730,6 +765,10 @@
     if (state.extractedTax !== null && Math.abs(state.tax - state.extractedTax) > 0.02) {
       messages.push("Tax calculated from the checked items differs from the tax printed on the receipt. Review each Tax checkbox.");
     }
+    if (state.extractedTotal !== null && Math.abs(receiptTotal() - state.extractedTotal) > 0.02) {
+      messages.push("Calculated receipt total differs from the printed total by " +
+        money(Math.abs(receiptTotal() - state.extractedTotal)) + ". Verify tax, tip, fees, and discounts.");
+    }
     $("receiptNote").textContent = [...new Set(messages)].join(" ");
     $("receiptNote").classList.toggle("hidden", !messages.length);
     syncBillCalculatorFromReceipt();
@@ -1007,7 +1046,7 @@
     }
 
     nameField.addEventListener("input", () => {
-      const clean = nameField.value.replace(/[^A-Za-z0-9 ]/g, "").slice(0, 20);
+      const clean = nameField.value.replace(/[^\p{L}\p{N} .'-]/gu, "").slice(0, 20);
       if (clean !== nameField.value) nameField.value = clean;
       updateSplitBill();
       renderItems();
@@ -1533,6 +1572,11 @@
     state.adjustment = roundMoney(Number(receipt.fees || 0) - Number(receipt.discounts || 0));
     state.notes = Array.isArray(receipt.notes) ? receipt.notes.map(String).slice(0, 12) : [];
     state.currency = "CAD";
+    const detectedCurrency = String(receipt.currency || "").trim().toUpperCase();
+    if (/^[A-Z]{3}$/.test(detectedCurrency) && detectedCurrency !== "CAD") {
+      state.notes.push("Currency detected as " + detectedCurrency +
+        ", but this app currently calculates in CAD using an Ontario 13% HST assumption. Do not use this split to settle the bill.");
+    }
     recalculateItemTax();
     if (state.extractedTax !== null && Math.abs(state.tax - state.extractedTax) > 0.02) {
       state.notes.push("Tax calculated from the checked items differs from the tax printed on the receipt. Review each Tax checkbox.");
@@ -1711,6 +1755,16 @@
     input.value = "";
     if (file) chooseFile(file);
   }
+  $("settingsButton").addEventListener("click", showConnectionSettings);
+  $("closeSettingsButton").addEventListener("click", hideConnectionSettings);
+  $("saveSettingsButton").addEventListener("click", saveConnectionSettings);
+  $("settingsModal").addEventListener("click", (event) => {
+    if (event.target === $("settingsModal")) hideConnectionSettings();
+  });
+  window.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !$("settingsModal").classList.contains("hidden")) hideConnectionSettings();
+  });
+
   $("cameraButton").addEventListener("click", () => $("cameraInput").click());
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
   $("cameraInput").addEventListener("change", () => handleImageInput($("cameraInput")));
