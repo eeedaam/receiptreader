@@ -903,7 +903,7 @@
     const enteredTotal = parseMoney($("billTotalInput").value);
     if (enteredTotal > 0) return roundMoney(enteredTotal + state.adjustment);
     return enteredSubtotal > 0
-      ? roundMoney(enteredSubtotal * HST_RATE + state.adjustment)
+      ? roundMoney(enteredSubtotal * (1 + state.taxRate / 100) + state.adjustment)
       : 0;
   }
 
