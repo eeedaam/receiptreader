@@ -363,18 +363,200 @@ input.error { border-color: #d33 !important; }
 }
 
 
-/* Connection settings and keyboard focus */
-.topbar { justify-content: space-between; }
-.settings-button { font-size: 12px; white-space: nowrap; }
-.settings-modal { width: min(100%, 420px); }
-.settings-heading { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
-.settings-heading h2 { margin: 0; font-size: 18px; }
-.settings-label { display: block; margin-bottom: 6px; color: #555; font-size: 12px; font-weight: 700; }
-.settings-input { width: 100%; min-height: 42px; padding: 9px 11px; border: 1px solid #dfe4dc; border-radius: 8px; background: #fff; color: var(--ink); font-size: 14px; }
-.settings-input:focus { border-color: var(--green); outline: none; }
-.settings-help { color: #777d75; font-size: 11px; line-height: 1.55; margin: 9px 0 16px; }
-.settings-actions { display: flex; justify-content: flex-end; }
+
+
+/* Person summary cards */
+.topbar { justify-content: flex-start; }
 :focus-visible { outline: 2px solid var(--green); outline-offset: 3px; }
-@media (max-width: 420px) {
-  .settings-button { font-size: 11px; }
+.people-card-grid {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  width:100%;
+}
+.person-card {
+  min-width:0;
+  padding:14px;
+  border:1px solid #e4e8df;
+  border-radius:12px;
+  background:#fffefa;
+  box-shadow:0 2px 8px rgba(39,54,42,.035);
+  cursor:pointer;
+  transition:border-color .16s ease, box-shadow .16s ease, background .16s ease;
+}
+.person-card:hover { border-color:#b9cbb9; }
+.person-card.selected {
+  border-color:#6f9977;
+  background:#f5faf3;
+  box-shadow:0 0 0 2px rgba(86,130,96,.15);
+}
+.person-card-header {
+  display:flex;
+  align-items:center;
+  gap:10px;
+  min-width:0;
+  margin-bottom:13px;
+}
+.person-avatar {
+  display:grid;
+  place-items:center;
+  flex:0 0 42px;
+  width:42px;
+  height:42px;
+  border-radius:50%;
+  background:#edf3e9;
+  font-size:25px;
+  line-height:1;
+}
+.person-card-identity { display:flex; flex:1; flex-direction:column; min-width:0; gap:3px; }
+.person-name-input {
+  width:100%;
+  min-width:0;
+  padding:2px 0;
+  border:0;
+  border-bottom:1px solid transparent;
+  border-radius:0;
+  outline:0;
+  background:transparent;
+  color:var(--ink);
+  font-size:16px;
+  font-weight:800;
+}
+.person-name-input:focus { border-color:#9ab39d; }
+.person-name-input.error { border-color:#d33; }
+.person-item-count { color:#828a7f; font-size:10px; }
+.person-card-fields {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;
+}
+.person-card-field { min-width:0; }
+.person-card-label {
+  display:block;
+  margin:0 0 5px 2px;
+  color:#777f75;
+  font-size:10px;
+  font-weight:750;
+}
+.person-card .person-field input {
+  height:39px;
+  padding:8px 8px 8px 23px;
+  border:1px solid #e1e5dd;
+  border-radius:7px;
+  background:#fff;
+  font-size:13px;
+  text-align:right;
+}
+.person-card .person-field .currency-symbol {
+  left:8px;
+  font-size:12px;
+}
+.person-card .person-field input[readonly] {
+  background:#f1f5ef;
+  border-color:#e3eae0;
+  color:var(--green-dark);
+  font-weight:800;
+}
+.person-card .person-owing-field .person-field input { font-weight:850; }
+.person-card .person-field .owing-input.negative { color:#667eea; }
+.person-total-source,.person-owing-note {
+  display:block;
+  min-height:12px;
+  margin:4px 0 0 2px;
+  color:#92998f;
+  font-size:9px;
+  line-height:1.35;
+}
+.person-paid-actions { display:flex; justify-content:flex-end; margin-top:5px; }
+.person-card .paid-full-btn {
+  padding:5px 8px;
+  margin:0;
+  border-radius:5px;
+  background:#edf3ed;
+  color:var(--green-dark);
+  font-size:9px;
+  font-weight:800;
+}
+.person-card .person-error { min-height:0; margin-top:2px; }
+.person-card-items {
+  margin-top:13px;
+  padding-top:10px;
+  border-top:1px solid #edf0e9;
+}
+.person-card-items-heading {
+  margin-bottom:6px;
+  color:#828a7f;
+  font-size:9px;
+  font-weight:850;
+  letter-spacing:.65px;
+  text-transform:uppercase;
+}
+.person-item-list { display:grid; gap:6px; }
+.person-item-line {
+  display:flex;
+  align-items:flex-start;
+  justify-content:space-between;
+  gap:9px;
+  min-width:0;
+}
+.person-item-details { display:flex; flex-direction:column; min-width:0; gap:2px; }
+.person-item-name { overflow-wrap:anywhere; color:#424a40; font-size:11px; font-weight:650; }
+.person-item-shared { color:#8a9287; font-size:9px; line-height:1.3; }
+.person-item-amount {
+  flex:0 0 auto;
+  color:#424a40;
+  font-size:11px;
+  font-weight:750;
+  font-variant-numeric:tabular-nums;
+}
+.person-no-items { color:#a0a69d; font-size:10px; }
+.delete-person-btn {
+  display:grid;
+  flex:0 0 30px;
+  place-items:center;
+  width:30px;
+  height:30px;
+  min-height:30px;
+  padding:0;
+  border-radius:50%;
+  background:#f7f4f0;
+  font-size:19px;
+}
+.transfer-card {
+  margin-top:16px;
+  padding:15px;
+  border:1px solid #e1e7de;
+  border-radius:11px;
+  background:#f8faf6;
+}
+.transfer-card h3 { margin:0 0 10px; color:#354238; font-size:13px; font-weight:850; }
+.transfer-instructions { display:grid; gap:8px; }
+.transfer-empty { margin:0; color:#7f887e; font-size:11px; line-height:1.5; }
+.transfer-instruction-row {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) 20px minmax(0,1fr) auto;
+  align-items:center;
+  gap:8px;
+  padding:9px 10px;
+  border:1px solid #e8ede5;
+  border-radius:7px;
+  background:#fff;
+}
+.transfer-person { min-width:0; overflow-wrap:anywhere; color:#505a50; font-size:11px; font-weight:700; }
+.transfer-arrow { color:#9aa497; text-align:center; }
+.transfer-amount { color:var(--green-dark); font-size:12px; font-weight:850; font-variant-numeric:tabular-nums; }
+.person-item-highlight { position:relative; z-index:1; border-radius:7px; background:#eef6e9; box-shadow:0 0 0 2px #91b58e; }
+.person-item-tags-highlight { border-radius:7px; background:#f6faef; box-shadow:0 0 0 2px #d4e3c7; }
+.item-person-tag.selected { border-color:#79a77f; background:#e8f2e5; color:#315d3a; }
+@media (max-width:700px) {
+  .people-card-grid { grid-template-columns:1fr; gap:10px; }
+  .person-card { padding:13px; }
+}
+@media (max-width:420px) {
+  .person-card-fields { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .person-card .person-field input { height:37px; font-size:12px; }
+  .transfer-card { padding:12px; }
+  .transfer-instruction-row { grid-template-columns:minmax(0,1fr) 14px minmax(0,1fr) auto; gap:5px; padding:8px 7px; }
+  .transfer-person { font-size:10px; }
+  .transfer-amount { font-size:11px; }
 }
