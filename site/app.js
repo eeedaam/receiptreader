@@ -1791,7 +1791,7 @@
     const detectedCurrency = String(receipt.currency || "").trim().toUpperCase();
     if (/^[A-Z]{3}$/.test(detectedCurrency) && detectedCurrency !== "CAD") {
       state.notes.push("Currency detected as " + detectedCurrency +
-        ", but this app currently calculates in CAD using an Ontario 13% HST assumption. Do not use this split to settle the bill.");
+        ". The app does not convert currencies; verify the selected currency symbol and tax rate before using this split.");
     }
     recalculateItemTax();
     if (state.extractedTax !== null && Math.abs(state.tax - state.extractedTax) > 0.02) {
