@@ -95,7 +95,7 @@
     $("authModal").classList.add("hidden");
   }
 
-  async function authenticateBeforeScan  async function authenticateBeforeScan(authWindow) {
+  async function authenticateBeforeScan(authWindow) {
     if (await refreshAccessStatus()) {
       try { authWindow?.close(); } catch (_) {}
       hideAuthModal();
