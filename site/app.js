@@ -213,7 +213,7 @@
     const num = Number.parseFloat(value.replace(/,/g, ""));
     if (!Number.isFinite(num)) return { valid: false, message: "Please enter a valid number" };
     if (num < 0) return { valid: false, message: "Amount cannot be negative" };
-    if (num > max) return { valid: false, message: "Maximum $" + formatNumber(max) };
+    if (num > max) return { valid: false, message: "Maximum " + symbol() + formatNumber(max) };
     return { valid: true, value: num };
   }
 
@@ -275,7 +275,7 @@
 
   function updateTaxPreference(value) {
     const raw = String(value).trim();
-    const validFormat = /^(?:\\d{1,3})(?:\\.\\d{0,2})?$/.test(raw);
+    const validFormat = /^\d{1,3}(?:\.\d{0,2})?$/.test(raw);
     const rate = Number(raw);
     if (!validFormat || !Number.isFinite(rate) || rate < 0 || rate > 100) {
       $("taxRateError").textContent = "Enter a rate from 0 to 100, with up to two decimal places.";
@@ -788,14 +788,14 @@
 
     if (actualCents === expectedCents) {
       fill.className = "progress-fill green";
-      text.textContent = "✓ Item total (including tax) matches estimated total: $" + formatNumber(actualCents / 100);
+      text.textContent = "✓ Item total (including tax) matches estimated total: " + symbol() + formatNumber(actualCents / 100);
     } else {
       fill.className = "progress-fill red";
       text.textContent = actualCents > expectedCents
-        ? "Items are over estimated total by $" + formatNumber((actualCents - expectedCents) / 100) +
-          " ($" + formatNumber(actualCents / 100) + " of $" + formatNumber(expectedCents / 100) + ")"
-        : "Item total (including tax): $" + formatNumber(actualCents / 100) +
-          " of estimated $" + formatNumber(expectedCents / 100);
+        ? "Items are over estimated total by " + symbol() + formatNumber((actualCents - expectedCents) / 100) +
+          " (" + symbol() + formatNumber(actualCents / 100) + " of " + symbol() + formatNumber(expectedCents / 100) + ")"
+         : "Item total (including tax): " + symbol() + formatNumber(actualCents / 100) +
+          " of estimated " + symbol() + formatNumber(expectedCents / 100);
     }
   }
 
@@ -827,7 +827,8 @@
     recalculateItemTax();
     $("itemsSubtotal").textContent = money(subtotal());
     $("taxInput").value = formatNumber(state.tax);
-    $("tipInput").value = formatNumber(state.tip);\n    $("tipInput").readOnly = parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null;
+    $("tipInput").value = formatNumber(state.tip);
+    $("tipInput").readOnly = parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null;
     $("adjustmentInput").value = formatNumber(state.adjustment);
     $("grandTotal").textContent = money(receiptTotal());
 
@@ -867,8 +868,8 @@
 
   function clearTipSuggestions() {
     [10, 12, 15, 18].forEach((percent) => {
-      $("tip" + percent + "-amount").textContent = "($0.00)";
-      $("tip" + percent + "-total").textContent = "$0.00";
+      $("tip" + percent + "-amount").textContent = "(" + symbol() + "0.00)";
+      $("tip" + percent + "-total").textContent = symbol() + "0.00";
     });
   }
 
@@ -887,7 +888,7 @@
       display.textContent = "Custom Tip matches the suggested.";
     } else {
       const direction = difference > 0 ? "more" : "less";
-      display.textContent = "Custom Tip is $" + formatNumber(Math.abs(difference)) + " " + direction + " than the suggested.";
+      display.textContent = "Custom Tip is " + symbol() + formatNumber(Math.abs(difference)) + " " + direction + " than the suggested.";
     }
     display.classList.add("show");
   }
@@ -1529,12 +1530,12 @@
         over.className = "progress-over red";
         over.style.width = Math.min(8, ((totalSum - targetCents) / targetCents) * 100) + "%";
         over.style.display = "block";
-        label.textContent = "Group Totals: Over by $" + fmt(totalSum - targetCents) +
-          " ($" + fmt(totalSum) + " of $" + fmt(targetCents) + ")";
+        label.textContent = "Group Totals: Over by " + symbol() + fmt(totalSum - targetCents) +
+          " (" + symbol() + fmt(totalSum) + " of " + symbol() + fmt(targetCents) + ")";
       } else {
         fill.className = "progress-fill red";
         over.style.display = "none";
-        label.textContent = "Group Totals: $" + fmt(totalSum) + " of $" + fmt(targetCents);
+        label.textContent = "Group Totals: " + symbol() + fmt(totalSum) + " of " + symbol() + fmt(targetCents);
       }
     }
 
@@ -1558,12 +1559,12 @@
       paidOver.className = "progress-over red";
       paidOver.style.width = Math.min(8, ((paidSum - targetCents) / targetCents) * 100) + "%";
       paidOver.style.display = "block";
-      paidLabel.textContent = "Group Paid: Over by $" + fmt(paidSum - targetCents) +
-        " ($" + fmt(paidSum) + " of $" + fmt(targetCents) + ")";
+      paidLabel.textContent = "Group Paid: Over by " + symbol() + fmt(paidSum - targetCents) +
+        " (" + symbol() + fmt(paidSum) + " of " + symbol() + fmt(targetCents) + ")";
     } else {
       paidFill.className = "progress-fill red";
       paidOver.style.display = "none";
-      paidLabel.textContent = "Group Paid: $" + fmt(paidSum) + " of $" + fmt(targetCents);
+      paidLabel.textContent = "Group Paid: " + symbol() + fmt(paidSum) + " of " + symbol() + fmt(targetCents);
     }
   }
 
