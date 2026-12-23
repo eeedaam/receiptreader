@@ -49,13 +49,9 @@ Do not add the API hostname to this list. Browser requests originate from the we
 
 The Worker also has a rate-limit binding configured for **8 receipt scans per minute per client IP, per Cloudflare location**. Cloudflare documents these limits as approximate and location-local, not a guaranteed global quota. The request limit is separate from Workers AI's daily free allocation. People sharing the same public IP may share this limit.
 
-For a private group, you can additionally enable a shared access code. After the first Worker deployment, run:
+Cloudflare Access is the authentication layer for the Worker. The Worker checks the signed-in identity before processing receipt images; no separate app-level shared access code is used.
 
-```bash
-npx wrangler secret put APP_PASSWORD --config worker/wrangler.jsonc
-```
-
-Enter a long, unique password when prompted, then share that code only with the people who should use the app. App users enter it using **Connection settings** in the page header. The value is sent in a request header over HTTPS and is kept only for the current browser tab. Leave the field blank and save to clear it. To disable this requirement, remove the secret with:
+If you previously configured the `APP_PASSWORD` Worker secret, the updated Worker no longer reads it. You can remove the unused secret with:
 
 ```bash
 npx wrangler secret delete APP_PASSWORD --config worker/wrangler.jsonc

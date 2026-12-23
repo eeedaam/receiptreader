@@ -53,7 +53,7 @@ function cors(request, env) {
   const headers = new Headers({
     "Vary": "Origin",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type, X-App-Password",
+    "Access-Control-Allow-Headers": "Content-Type",
     "Access-Control-Max-Age": "86400"
   });
   if (allowed) {
@@ -71,13 +71,6 @@ function response(data, status, headers) {
   h.set("X-Frame-Options", "DENY");
   h.set("Referrer-Policy", "no-referrer");
   return new Response(JSON.stringify(data), { status, headers: h });
-}
-
-function safeEqual(a, b) {
-  if (a.length !== b.length) return false;
-  let difference = 0;
-  for (let i = 0; i < a.length; i++) difference |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return difference === 0;
 }
 
 async function readLimited(request) {
@@ -346,20 +339,13 @@ export default {
     }
     const signedInEmail = await accessEmail(ctx);
     if (!signedInEmail) {
-      return response({ error: "Sign in with the button at the top of the page before scanning a receipt." }, 401, headers);
+      return response({ error: "Sign in through Cloudflare Access before scanning a receipt." }, 401, headers);
     }
-    // Rate-limit before checking the optional shared code so incorrect guesses
-    // consume the same per-IP budget as successful scans.
+    // Rate-limit authenticated scans by client IP.
     if (env.RECEIPT_LIMITER) {
       const ip = request.headers.get("CF-Connecting-IP") || "unknown-client";
       const limit = await env.RECEIPT_LIMITER.limit({ key: ip });
       if (!limit.success) return response({ error: "Too many scans in a short period. Wait a minute and try again." }, 429, headers);
-    }
-    if (env.APP_PASSWORD) {
-      const supplied = request.headers.get("X-App-Password") || "";
-      if (!safeEqual(supplied, env.APP_PASSWORD)) {
-        return response({ error: "This app requires an access code. Add it in Settings and try again." }, 401, headers);
-      }
     }
 
     try {

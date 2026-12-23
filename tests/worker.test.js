@@ -38,13 +38,12 @@ function accessContext(email = "tester@example.com") {
   return { access: { getIdentity: async () => ({ email }) } };
 }
 
-function makePost(body, { contentType = "application/json", contentLength, accessCode } = {}) {
+function makePost(body, { contentType = "application/json", contentLength } = {}) {
   const headers = {
     Origin: ORIGIN,
     "Content-Type": contentType
   };
   if (contentLength) headers["Content-Length"] = String(contentLength);
-  if (accessCode !== undefined) headers["X-App-Password"] = accessCode;
   return new Request(API + "/api/receipt", {
     method: "POST",
     headers,
@@ -63,6 +62,7 @@ test("preflight reflects only the exact configured origin", async () => {
   assert.equal(response.status, 204);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), ORIGIN);
   assert.equal(response.headers.get("Access-Control-Allow-Credentials"), "true");
+  assert.equal(response.headers.get("Access-Control-Allow-Headers"), "Content-Type");
 });
 
 test("wildcard CORS configuration is not accepted for credentialed requests", async () => {
@@ -115,25 +115,11 @@ test("oversized request bodies receive HTTP 413", async () => {
 });
 
 
-test("incorrect shared access-code attempts still consume the IP rate limit", async () => {
-  let limiterCalled = false;
-  let aiCalled = false;
-  const env = makeEnv({ onAiRun: () => { aiCalled = true; } });
-  env.APP_PASSWORD = "correct-secret";
-  env.RECEIPT_LIMITER = {
-    limit: async () => {
-      limiterCalled = true;
-      return { success: true };
-    }
-  };
-  const response = await worker.fetch(
-    makePost({ image: validJpeg }, { accessCode: "wrong-secret" }),
-    env,
-    accessContext()
-  );
-  assert.equal(response.status, 401);
-  assert.equal(limiterCalled, true);
-  assert.equal(aiCalled, false);
+test("legacy APP_PASSWORD secrets are ignored; Cloudflare Access identity remains sufficient", async () => {
+  const env = makeEnv();
+  env.APP_PASSWORD = "legacy-secret-that-is-no-longer-used";
+  const response = await worker.fetch(makePost({ image: validJpeg }), env, accessContext());
+  assert.equal(response.status, 200);
 });
 
 test("unreasonably large AI monetary values are not returned as receipt items", async () => {
