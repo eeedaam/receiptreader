@@ -38,12 +38,13 @@ function accessContext(email = "tester@example.com") {
   return { access: { getIdentity: async () => ({ email }) } };
 }
 
-function makePost(body, { contentType = "application/json", contentLength } = {}) {
+function makePost(body, { contentType = "application/json", contentLength, accessCode } = {}) {
   const headers = {
     Origin: ORIGIN,
     "Content-Type": contentType
   };
   if (contentLength) headers["Content-Length"] = String(contentLength);
+  if (accessCode !== undefined) headers["X-App-Password"] = accessCode;
   return new Request(API + "/api/receipt", {
     method: "POST",
     headers,
@@ -111,6 +112,28 @@ test("oversized request bodies receive HTTP 413", async () => {
   const request = makePost({ image: validJpeg }, { contentLength: 8 * 1024 * 1024 + 1 });
   const response = await worker.fetch(request, env, accessContext());
   assert.equal(response.status, 413);
+});
+
+
+test("incorrect shared access-code attempts still consume the IP rate limit", async () => {
+  let limiterCalled = false;
+  let aiCalled = false;
+  const env = makeEnv({ onAiRun: () => { aiCalled = true; } });
+  env.APP_PASSWORD = "correct-secret";
+  env.RECEIPT_LIMITER = {
+    limit: async () => {
+      limiterCalled = true;
+      return { success: true };
+    }
+  };
+  const response = await worker.fetch(
+    makePost({ image: validJpeg }, { accessCode: "wrong-secret" }),
+    env,
+    accessContext()
+  );
+  assert.equal(response.status, 401);
+  assert.equal(limiterCalled, true);
+  assert.equal(aiCalled, false);
 });
 
 test("unreasonably large AI monetary values are not returned as receipt items", async () => {
