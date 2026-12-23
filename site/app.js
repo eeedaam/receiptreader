@@ -614,7 +614,7 @@
     updateReceiptNavigation();
   }
 
-  function renderItems() {
+  function cardAvatarForPerson(personRow) {\n    return personRow?.dataset?.avatar || "👤";\n  }\n\n  function renderItems() {
     const list = $("itemsList");
     list.replaceChildren();
     const people = getPersonRows();
@@ -741,7 +741,7 @@
         const personId = personRow.dataset.personId;
         const personName = personRow.querySelector(".person-name-input").value.trim() || ("Person " + (index + 1));
         const selected = item.assignedTo.includes(personId);
-        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), personName);
+        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), cardAvatarForPerson(personRow) + " " + personName);
         tag.type = "button";
         tag.setAttribute("aria-pressed", selected ? "true" : "false");
         tag.addEventListener("click", () => {
@@ -1137,7 +1137,7 @@
     nameField.value = name;
     nameField.maxLength = 20;
     nameField.autocomplete = "off";
-    nameField.setAttribute("aria-label", "Person name");
+    nameField.setAttribute("aria-label", "Person name");\n    nameField.addEventListener("focus", () => nameField.select());
     const count = node("span", "person-item-count", "0 items");
     identity.append(nameField, count);
 
