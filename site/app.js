@@ -614,10 +614,6 @@
     updateReceiptNavigation();
   }
 
-  function cardAvatarForPerson(personRow) {
-    return personRow?.dataset?.avatar || "👤";
-  }
-
   function renderItems() {
     const list = $("itemsList");
     list.replaceChildren();
@@ -745,7 +741,7 @@
         const personId = personRow.dataset.personId;
         const personName = personRow.querySelector(".person-name-input").value.trim() || ("Person " + (index + 1));
         const selected = item.assignedTo.includes(personId);
-        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), cardAvatarForPerson(personRow) + " " + personName);
+        const tag = node("button", "item-person-tag" + (selected ? " selected" : ""), personRow.dataset.avatar + " " + personName);
         tag.type = "button";
         tag.setAttribute("aria-pressed", selected ? "true" : "false");
         tag.addEventListener("click", () => {
@@ -1693,21 +1689,18 @@
       return itemTotal(item) > 0 || (name !== "" && name.toLowerCase() !== "new item");
     });
     if (!items.length) return "";
-    const store = String(state.merchant || "").replace(/[\t\r
-]+/g, " ").trim();
+    const store = String(state.merchant || "").replace(/[\t\r\n]+/g, " ").trim();
     const rows = [["Store / Item / Quantity", "Item total (including tax)"]];
     let totalCents = 0;
     items.forEach((item) => {
-      const name = String(item.name || "Item").replace(/[\t\r
-]+/g, " ").trim();
+      const name = String(item.name || "Item").replace(/[\t\r\n]+/g, " ").trim();
       const label = [store, name, "Qty: " + item.quantity].filter(Boolean).join(" - ");
       const lineCents = toCents(itemTotal(item)) + itemTaxCents(item);
       totalCents += lineCents;
       rows.push([label, symbol() + formatNumber(lineCents / 100)]);
     });
     rows.push(["Items total (including tax)", symbol() + formatNumber(totalCents / 100)]);
-    return rows.map((row) => row.join("\t")).join("
-");
+    return rows.map((row) => row.join("\t")).join("\n");
   }
 
   async function copyItemListToClipboard() {
