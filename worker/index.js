@@ -348,16 +348,18 @@ export default {
     if (!signedInEmail) {
       return response({ error: "Sign in with the button at the top of the page before scanning a receipt." }, 401, headers);
     }
+    // Rate-limit before checking the optional shared code so incorrect guesses
+    // consume the same per-IP budget as successful scans.
+    if (env.RECEIPT_LIMITER) {
+      const ip = request.headers.get("CF-Connecting-IP") || "unknown-client";
+      const limit = await env.RECEIPT_LIMITER.limit({ key: ip });
+      if (!limit.success) return response({ error: "Too many scans in a short period. Wait a minute and try again." }, 429, headers);
+    }
     if (env.APP_PASSWORD) {
       const supplied = request.headers.get("X-App-Password") || "";
       if (!safeEqual(supplied, env.APP_PASSWORD)) {
         return response({ error: "This app requires an access code. Add it in Settings and try again." }, 401, headers);
       }
-    }
-    if (env.RECEIPT_LIMITER) {
-      const ip = request.headers.get("CF-Connecting-IP") || "unknown-client";
-      const limit = await env.RECEIPT_LIMITER.limit({ key: ip });
-      if (!limit.success) return response({ error: "Too many scans in a short period. Wait a minute and try again." }, 429, headers);
     }
 
     try {
