@@ -828,7 +828,7 @@
     recalculateItemTax();
     $("itemsSubtotal").textContent = money(subtotal());
     $("taxInput").value = formatNumber(state.tax);
-    $("tipInput").value = formatNumber(state.tip);
+    if (!receiptTipEditing) $("tipInput").value = formatNumber(state.tip);
     $("tipInput").readOnly = !receiptTipEditing && (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null);
     $("adjustmentInput").value = formatNumber(state.adjustment);
     $("grandTotal").textContent = money(receiptTotal());
