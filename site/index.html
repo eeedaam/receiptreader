@@ -6,13 +6,14 @@
   <meta name="theme-color" content="#f6f5f1">
   <meta name="description" content="Calculate a tip and split a receipt between everyone at the table.">
   <title>Receipts</title>
-  <link rel="stylesheet" href="./styles.css?v=20261223-2">
+  <link rel="stylesheet" href="./styles.css?v=20261223-3">
   <script src="./config.js"></script>
 </head>
 <body>
   <div class="app-shell">
     <header class="topbar">
       <a class="brand" href="#top" aria-label="Receipts home">Receipts</a>
+      <button id="settingsButton" class="settings-button" type="button" aria-label="Open settings" title="Settings">⚙</button>
     </header>
 
     <main id="top">
@@ -150,7 +151,7 @@
           <div class="receipt-totals">
             <div class="total-line"><span>Items subtotal</span><strong id="itemsSubtotal">$0.00</strong></div>
             <div class="total-line editable-total"><label for="taxInput">Tax</label><div class="money-input"><span id="currencySymbol">$</span><input id="taxInput" type="text" value="0.00" inputmode="decimal" readonly></div></div>
-            <div class="total-line editable-total"><label for="tipInput">Tip</label><div class="money-input"><span id="currencySymbolTip">$</span><input id="tipInput" type="text" value="0.00" inputmode="decimal" readonly></div></div>
+            <div class="total-line editable-total"><label for="tipInput">Tip</label><div class="money-input"><span id="currencySymbolTip">$</span><input id="tipInput" type="text" value="0.00" inputmode="decimal" autocomplete="off" data-max="9999.99"></div></div>
             <div class="total-line editable-total"><label for="adjustmentInput">Fees / discounts</label><div class="money-input"><span id="currencySymbolAdj">$</span><input id="adjustmentInput" type="number" min="-9999.99" max="9999.99" step="0.01" value="0.00" inputmode="decimal"></div></div>
             <div class="total-line grand-total"><span>Receipt total</span><strong id="grandTotal">$0.00</strong></div>
           </div>
@@ -203,7 +204,43 @@
     </div>
   </div>
 
+  <div class="modal-backdrop settings-backdrop hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+    <div class="modal-card settings-modal">
+      <div class="modal-heading">
+        <div><div class="step-label">PREFERENCES</div><h2 id="settingsTitle">Settings</h2></div>
+        <button id="closeSettingsButton" class="icon-button" type="button" aria-label="Close settings">×</button>
+      </div>
+      <div class="settings-fields">
+        <div class="settings-field">
+          <label for="themeSelect">Appearance</label>
+          <select id="themeSelect"><option value="light">Light</option><option value="dark">Dark</option></select>
+        </div>
+        <div class="settings-field">
+          <label for="currencySelect">Currency symbol</label>
+          <select id="currencySelect">
+            <option value="$">$ — Dollar</option>
+            <option value="€">€ — Euro</option>
+            <option value="£">£ — Pound sterling</option>
+            <option value="¥">¥ — Japanese yen / Chinese yuan</option>
+            <option value="₩">₩ — South Korean won</option>
+            <option value="₹">₹ — Indian rupee</option>
+            <option value="₽">₽ — Russian ruble</option>
+            <option value="₺">₺ — Turkish lira</option>
+          </select>
+          <span class="settings-help">Changes the displayed symbol only; it does not convert amounts.</span>
+        </div>
+        <div class="settings-field">
+          <label for="taxRateInput">Tax rate (%)</label>
+          <input id="taxRateInput" type="number" min="0" max="100" step="0.01" inputmode="decimal">
+          <span class="settings-help">Applied to each item marked as taxable. Default: 13%.</span>
+          <span id="taxRateError" class="settings-error" role="alert"></span>
+        </div>
+      </div>
+      <div class="modal-actions"><button id="doneSettingsButton" class="primary-button" type="button">Done</button></div>
+    </div>
+  </div>
+
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <script src="./app.js?v=20261223-2"></script>
+  <script src="./app.js?v=20261223-3"></script>
 </body>
 </html>

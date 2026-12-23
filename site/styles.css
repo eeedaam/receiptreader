@@ -582,3 +582,95 @@ input.error { border-color: #d33 !important; }
 @media (prefers-reduced-motion: reduce) {
   .person-card .paid-full-btn.active { animation:none; background-position:50% 50%; }
 }
+
+/* Settings and user-selectable appearance */
+.topbar { justify-content: space-between; }
+.settings-button {
+  display:grid; place-items:center; width:36px; height:36px; margin-left:auto;
+  border:1px solid var(--line); border-radius:50%; background:var(--panel);
+  color:var(--ink); font-size:20px; line-height:1;
+}
+.settings-button:hover { background:var(--green-soft); }
+.settings-modal { width:min(100%,420px); }
+.settings-fields { display:grid; gap:16px; }
+.settings-field { display:grid; gap:6px; }
+.settings-field label { color:var(--ink); font-size:12px; font-weight:750; }
+.settings-field select, .settings-field input {
+  width:100%; min-height:42px; padding:9px 11px; border:1px solid var(--line);
+  border-radius:8px; background:var(--panel); color:var(--ink); font-size:13px;
+}
+.settings-help { color:var(--muted); font-size:10px; line-height:1.4; }
+.settings-error { color:var(--danger); font-size:10px; }
+.settings-backdrop { z-index:40; }
+.settings-modal .modal-actions { margin-top:18px; }
+body[data-theme="dark"] {
+  color-scheme:dark;
+  --ink:#edf1ec; --muted:#a5aea4; --line:#3a443b; --paper:#151a16;
+  --panel:#202721; --green:#79b48a; --green-dark:#a2d0aa;
+  --green-soft:#293b2d; --danger:#ff8d82; --blue:#9aa8ff;
+}
+body[data-theme="dark"] .topbar { border-color:#354036; }
+body[data-theme="dark"] .intro-copy,
+body[data-theme="dark"] .section-label,
+body[data-theme="dark"] .input-group label,
+body[data-theme="dark"] .person-card-label,
+body[data-theme="dark"] .person-item-name,
+body[data-theme="dark"] .person-item-amount,
+body[data-theme="dark"] .transfer-card h3,
+body[data-theme="dark"] .total-paid-amount,
+body[data-theme="dark"] .tip-total strong { color:var(--ink); }
+body[data-theme="dark"] .input-group input,
+body[data-theme="dark"] .person-card .person-field input,
+body[data-theme="dark"] .secondary-button,
+body[data-theme="dark"] .tip-box,
+body[data-theme="dark"] .item-person-tag,
+body[data-theme="dark"] .transfer-instruction-row,
+body[data-theme="dark"] .settings-field select,
+body[data-theme="dark"] .settings-field input,
+body[data-theme="dark"] .modal-card { background:#252e27; color:var(--ink); border-color:var(--line); }
+body[data-theme="dark"] .person-card,
+body[data-theme="dark"] .transfer-card,
+body[data-theme="dark"] .total-paid-highlight,
+body[data-theme="dark"] .image-preview-wrap { background:#202721; border-color:var(--line); }
+body[data-theme="dark"] .person-card.selected,
+body[data-theme="dark"] .tip-box.selected,
+body[data-theme="dark"] .item-person-tag.selected { background:#304536; }
+body[data-theme="dark"] .person-card .person-field input[readonly],
+body[data-theme="dark"] .person-card .person-field .owing-input,
+body[data-theme="dark"] .money-input input,
+body[data-theme="dark"] .item-name,
+body[data-theme="dark"] .item-qty,
+body[data-theme="dark"] .item-price,
+body[data-theme="dark"] .merchant-input,
+body[data-theme="dark"] .date-input { background:transparent; color:var(--ink); }
+body[data-theme="dark"] .item-row,
+body[data-theme="dark"] .items-header,
+body[data-theme="dark"] .receipt-editor,
+body[data-theme="dark"] .receipt-totals,
+body[data-theme="dark"] .grand-total,
+body[data-theme="dark"] .person-card-items,
+body[data-theme="dark"] .custom-tip-row { border-color:var(--line); }
+body[data-theme="dark"] .total-line,
+body[data-theme="dark"] .total-line strong,
+body[data-theme="dark"] .transfer-person,
+body[data-theme="dark"] .person-item-shared,
+body[data-theme="dark"] .person-item-count,
+body[data-theme="dark"] .person-total-source,
+body[data-theme="dark"] .person-owing-note { color:#b7c1b7; }
+body[data-theme="dark"] .add-person-btn,
+body[data-theme="dark"] .undo-redo-btn,
+body[data-theme="dark"] .paid-full-btn { background:#2b3b2e; color:#b5dbbd; }
+body[data-theme="dark"] .empty-state,
+body[data-theme="dark"] .scan-status,
+body[data-theme="dark"] .manual-entry,
+body[data-theme="dark"] .total-paid-info,
+body[data-theme="dark"] .percent-box label { color:#aab4aa; }
+body[data-theme="dark"] .item-tags,
+body[data-theme="dark"] .item-person-tag.selected { border-color:#536b57; }
+body[data-theme="dark"] .receipt-note { background:#3b3324; color:#f1d49a; border-color:#665638; }
+body[data-theme="dark"] .person-item-highlight { background:#354a35; box-shadow:0 0 0 2px #779b72; }
+body[data-theme="dark"] .person-item-tags-highlight { background:#2d3c2c; box-shadow:0 0 0 2px #647d5b; }
+body[data-theme="dark"] .tip-box:hover,
+body[data-theme="dark"] .secondary-button:hover { background:#303b32; }
+body[data-theme="dark"] .input-group input:focus,
+body[data-theme="dark"] .person-card .person-field input:focus { border-color:var(--green); }
