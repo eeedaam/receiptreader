@@ -931,6 +931,7 @@
     const suggestedTip = selectedTipPercent ? billSubtotal * (selectedTipPercent / 100) : 0;
     state.tip = roundMoney(customTip > 0 ? customTip : suggestedTip);
     $("tipInput").value = formatNumber(state.tip);
+    $("tipInput").readOnly = !receiptTipEditing && (customTip > 0 || selectedTipPercent !== null);
     $("grandTotal").textContent = money(receiptTotal());
 
     document.querySelector(".tips-grid").classList.toggle("custom-active", customTip > 0);
@@ -2027,7 +2028,7 @@
     handleCustomTipInput();
   });
   $("tipInput").addEventListener("change", () => {
-    if (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null) return;
+    if (selectedTipPercent !== null || (parseMoney($("customTipInput").value) > 0 && !receiptTipEditing)) return;
     setInputValue($("customTipInput"), $("tipInput").value);
     handleCustomTipInput();
   });
