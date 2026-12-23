@@ -614,7 +614,11 @@
     updateReceiptNavigation();
   }
 
-  function cardAvatarForPerson(personRow) {\n    return personRow?.dataset?.avatar || "👤";\n  }\n\n  function renderItems() {
+  function cardAvatarForPerson(personRow) {
+    return personRow?.dataset?.avatar || "👤";
+  }
+
+  function renderItems() {
     const list = $("itemsList");
     list.replaceChildren();
     const people = getPersonRows();
@@ -1137,7 +1141,8 @@
     nameField.value = name;
     nameField.maxLength = 20;
     nameField.autocomplete = "off";
-    nameField.setAttribute("aria-label", "Person name");\n    nameField.addEventListener("focus", () => nameField.select());
+    nameField.setAttribute("aria-label", "Person name");
+    nameField.addEventListener("focus", () => nameField.select());
     const count = node("span", "person-item-count", "0 items");
     identity.append(nameField, count);
 
@@ -1688,18 +1693,21 @@
       return itemTotal(item) > 0 || (name !== "" && name.toLowerCase() !== "new item");
     });
     if (!items.length) return "";
-    const store = String(state.merchant || "").replace(/[\t\r\n]+/g, " ").trim();
+    const store = String(state.merchant || "").replace(/[\t\r
+]+/g, " ").trim();
     const rows = [["Store / Item / Quantity", "Item total (including tax)"]];
     let totalCents = 0;
     items.forEach((item) => {
-      const name = String(item.name || "Item").replace(/[\t\r\n]+/g, " ").trim();
+      const name = String(item.name || "Item").replace(/[\t\r
+]+/g, " ").trim();
       const label = [store, name, "Qty: " + item.quantity].filter(Boolean).join(" - ");
       const lineCents = toCents(itemTotal(item)) + itemTaxCents(item);
       totalCents += lineCents;
       rows.push([label, symbol() + formatNumber(lineCents / 100)]);
     });
     rows.push(["Items total (including tax)", symbol() + formatNumber(totalCents / 100)]);
-    return rows.map((row) => row.join("\t")).join("\n");
+    return rows.map((row) => row.join("\t")).join("
+");
   }
 
   async function copyItemListToClipboard() {
