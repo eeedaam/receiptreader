@@ -23,7 +23,8 @@
   const state = {
     apiUrl: window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "https://api.receipts.adamhare.ca",
     authenticated: null,
-    images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",\n    theme: preferences.theme, currencySymbol: preferences.currencySymbol, taxRate: preferences.taxRate,
+    images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
+    theme: preferences.theme, currencySymbol: preferences.currencySymbol, taxRate: preferences.taxRate,
     items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
     manualEstimateSubtotal: null, manualEstimateTotal: null,
     extractedSubtotal: null, extractedTax: null, extractedTotal: null, notes: []
@@ -42,8 +43,8 @@
   }
   const subtotal = () => roundMoney(state.items.reduce((sum, item) => sum + itemTotal(item), 0));
   const receiptTotal = () => roundMoney(subtotal() + state.tax + state.tip + state.adjustment);
-  const money = (n) => new Intl.NumberFormat("en-CA", { style: "currency", currency: "CAD" }).format(roundMoney(n));
-  const symbol = () => "$";
+  const money = (n) => (Number(n) < 0 ? "-" : "") + symbol() + formatNumber(Math.abs(roundMoney(n)));
+  const symbol = () => state.currencySymbol;
   const newId = () => Math.random().toString(36).slice(2);
   const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -229,6 +230,9 @@
   }
 
   function setCurrencySymbols() {
+    document.querySelectorAll(".currency-symbol").forEach((element) => {
+      element.textContent = (element.textContent.trim().startsWith("-") ? "-" : "") + symbol();
+    });
     ["currencySymbol", "currencySymbolTip", "currencySymbolAdj"].forEach((id) => {
       if ($(id)) $(id).textContent = symbol();
     });
@@ -2046,6 +2050,9 @@
   });
 
   try {
+    applyTheme();
+    $("currencySelect").value = state.currencySymbol;
+    $("taxRateInput").value = String(state.taxRate);
     setCurrencySymbols();
     addPersonRow();
     addPersonRow();
