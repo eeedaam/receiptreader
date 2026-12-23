@@ -1,15 +1,29 @@
 (() => {
   "use strict";
   const $ = (id) => document.getElementById(id);
-  const HST_RATE = 1.13;
   const MAX_AMOUNT = 9999.99;
   const MAX_SUBTOTAL = 9999.99;
   const MAX_LINE_TOTAL = MAX_AMOUNT * 100;
   const MAX_IMAGE_PIXELS = 40_000_000;
+  const SETTINGS_KEY = "receiptreader.preferences.v1";
+  const CURRENCY_SYMBOLS = ["$", "€", "£", "¥", "₩", "₹", "₽", "₺"];
+  function loadPreferences() {
+    const defaults = { theme: "light", currencySymbol: "$", taxRate: 13 };
+    try {
+      const saved = JSON.parse(localStorage.getItem(SETTINGS_KEY) || "{}");
+      return {
+        theme: saved.theme === "dark" ? "dark" : "light",
+        currencySymbol: CURRENCY_SYMBOLS.includes(saved.currencySymbol) ? saved.currencySymbol : "$",
+        taxRate: Number.isFinite(Number(saved.taxRate)) && Number(saved.taxRate) >= 0 && Number(saved.taxRate) <= 100
+          ? Math.round(Number(saved.taxRate) * 100) / 100 : 13
+      };
+    } catch (_) { return defaults; }
+  }
+  const preferences = loadPreferences();
   const state = {
     apiUrl: window.RECEIPT_SPLITTER_CONFIG?.apiUrl || "https://api.receipts.adamhare.ca",
     authenticated: null,
-    images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",
+    images: [], previewUrl: null, merchant: "", date: "", currency: "CAD",\n    theme: preferences.theme, currencySymbol: preferences.currencySymbol, taxRate: preferences.taxRate,
     items: [], tax: 0, tip: 0, adjustment: 0, workflowStarted: false,
     manualEstimateSubtotal: null, manualEstimateTotal: null,
     extractedSubtotal: null, extractedTax: null, extractedTotal: null, notes: []
@@ -22,7 +36,7 @@
       ? Number(item.lineTotal) : Number(item.quantity) * Number(item.unitPrice);
     return Number.isFinite(value) ? roundMoney(Math.max(0, Math.min(MAX_LINE_TOTAL, value))) : 0;
   };
-  const itemTaxCents = (item) => item.taxable === false ? 0 : Math.round(itemTotal(item) * 100 * (HST_RATE - 1));
+  const itemTaxCents = (item) => item.taxable === false ? 0 : Math.round(itemTotal(item) * 100 * state.taxRate / 100);
   function recalculateItemTax() {
     state.tax = roundMoney(state.items.reduce((sum, item) => sum + itemTaxCents(item), 0) / 100);
   }
@@ -218,6 +232,64 @@
     ["currencySymbol", "currencySymbolTip", "currencySymbolAdj"].forEach((id) => {
       if ($(id)) $(id).textContent = symbol();
     });
+  }
+
+  function savePreferences() {
+    try {
+      localStorage.setItem(SETTINGS_KEY, JSON.stringify({
+        theme: state.theme, currencySymbol: state.currencySymbol, taxRate: state.taxRate
+      }));
+    } catch (_) {}
+  }
+
+  function applyTheme() {
+    document.body.dataset.theme = state.theme;
+    $("themeSelect").value = state.theme;
+  }
+
+  function openSettings() {
+    $("themeSelect").value = state.theme;
+    $("currencySelect").value = state.currencySymbol;
+    $("taxRateInput").value = String(state.taxRate);
+    $("taxRateError").textContent = "";
+    $("settingsModal").classList.remove("hidden");
+  }
+
+  function closeSettings() {
+    $("settingsModal").classList.add("hidden");
+  }
+
+  function updateCurrencyPreference(value) {
+    if (!CURRENCY_SYMBOLS.includes(value)) return;
+    state.currencySymbol = value;
+    savePreferences();
+    setCurrencySymbols();
+    renderTotals();
+    updateTipDisplay();
+    updateSplitBill();
+  }
+
+  function updateTaxPreference(value) {
+    const raw = String(value).trim();
+    const validFormat = /^(?:\\d{1,3})(?:\\.\\d{0,2})?$/.test(raw);
+    const rate = Number(raw);
+    if (!validFormat || !Number.isFinite(rate) || rate < 0 || rate > 100) {
+      $("taxRateError").textContent = "Enter a rate from 0 to 100, with up to two decimal places.";
+      return false;
+    }
+    state.taxRate = Math.round(rate * 100) / 100;
+    if (state.manualEstimateSubtotal !== null) {
+      state.manualEstimateTotal = roundMoney(state.manualEstimateSubtotal * (1 + state.taxRate / 100));
+      setInputValue($("billTotalInput"), formatNumber(state.manualEstimateTotal));
+    }
+    recalculateItemTax();
+    savePreferences();
+    $("taxRateError").textContent = "";
+    renderTotals();
+    syncBillCalculatorFromReceipt();
+    updateTipDisplay();
+    updateSplitBill();
+    return true;
   }
 
   function node(tag, className, text) {
@@ -751,7 +823,7 @@
     recalculateItemTax();
     $("itemsSubtotal").textContent = money(subtotal());
     $("taxInput").value = formatNumber(state.tax);
-    $("tipInput").value = formatNumber(state.tip);
+    $("tipInput").value = formatNumber(state.tip);\n    $("tipInput").readOnly = parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null;
     $("adjustmentInput").value = formatNumber(state.adjustment);
     $("grandTotal").textContent = money(receiptTotal());
 
@@ -845,8 +917,8 @@
     [10, 12, 15, 18].forEach((percent) => {
       const tipAmount = roundMoney(billSubtotal * (percent / 100));
       const totalPaid = roundMoney(getCurrentTotalBeforeTip() + tipAmount);
-      $("tip" + percent + "-amount").textContent = "($" + formatNumber(tipAmount) + ")";
-      $("tip" + percent + "-total").textContent = "$" + formatNumber(totalPaid);
+      $("tip" + percent + "-amount").textContent = "(" + symbol() + formatNumber(tipAmount) + ")";
+      $("tip" + percent + "-total").textContent = symbol() + formatNumber(totalPaid);
     });
 
     const customTip = parseMoney($("customTipInput").value);
@@ -864,7 +936,7 @@
     const result = getCurrentTotalPaid();
     if (!result) $("totalPaidHighlight").classList.remove("show");
     else {
-      $("highlightTotalPaid").textContent = "$" + formatNumber(result.amount);
+      $("highlightTotalPaid").textContent = symbol() + formatNumber(result.amount);
       $("totalPaidInfo").textContent = "(includes per-item tax and " + (state.tip > 0 ? "tip" : "no tip") + ")";
       $("totalPaidHighlight").classList.add("show");
     }
@@ -884,7 +956,7 @@
       setInputValue($("billTotalInput"), "");
     } else {
       state.manualEstimateSubtotal = roundMoney(validation.value);
-      state.manualEstimateTotal = roundMoney(state.manualEstimateSubtotal * HST_RATE);
+      state.manualEstimateTotal = roundMoney(state.manualEstimateSubtotal * (1 + state.taxRate / 100));
       setInputValue($("billTotalInput"), formatNumber(state.manualEstimateTotal));
     }
     updateTipDisplay();
@@ -905,7 +977,7 @@
       setInputValue($("billSubtotalInput"), "");
     } else {
       state.manualEstimateTotal = roundMoney(validation.value);
-      state.manualEstimateSubtotal = roundMoney(state.manualEstimateTotal / HST_RATE);
+      state.manualEstimateSubtotal = roundMoney(state.manualEstimateTotal / (1 + state.taxRate / 100));
       setInputValue($("billSubtotalInput"), formatNumber(state.manualEstimateSubtotal));
     }
     updateTipDisplay();
@@ -928,7 +1000,7 @@
     owingField.value = "";
     owingField.classList.remove("negative");
     const prefix = owingField.parentElement.querySelector(".currency-symbol");
-    prefix.textContent = "$";
+    prefix.textContent = symbol();
     prefix.style.color = "";
   }
 
@@ -1072,7 +1144,7 @@
     const totalGroup = node("div", "person-card-field");
     const totalLabel = node("label", "person-card-label", "Person Total");
     const totalWrap = node("div", "input-wrapper person-field");
-    const totalPrefix = node("span", "currency-symbol", "$");
+    const totalPrefix = node("span", "currency-symbol", symbol());
     const subtotalField = node("input", "person-subtotal");
     subtotalField.type = "text";
     subtotalField.inputMode = "decimal";
@@ -1087,7 +1159,7 @@
     const paidGroup = node("div", "person-card-field");
     const paidLabel = node("label", "person-card-label", "Amount Paid");
     const paidWrap = node("div", "input-wrapper person-field");
-    const paidPrefix = node("span", "currency-symbol", "$");
+    const paidPrefix = node("span", "currency-symbol", symbol());
     const paidField = node("input", "person-paid person-paid-field");
     paidField.type = "text";
     paidField.inputMode = "decimal";
@@ -1105,7 +1177,7 @@
     const owingGroup = node("div", "person-card-field person-owing-field");
     const owingLabel = node("label", "person-card-label", "Amount Owing");
     const owingWrap = node("div", "input-wrapper person-field");
-    const owingPrefix = node("span", "currency-symbol", "$");
+    const owingPrefix = node("span", "currency-symbol", symbol());
     const owingField = node("input", "person-owing owing-input");
     owingField.type = "text";
     owingField.readOnly = true;
@@ -1184,7 +1256,7 @@
     paidFull.addEventListener("click", () => {
       const current = getCurrentTotalPaid();
       const billSubtotal = parseMoney($("billSubtotalInput").value);
-      const amount = current ? current.amount : billSubtotal * HST_RATE;
+      const amount = current ? current.amount : billSubtotal * (1 + state.taxRate / 100);
       if (amount <= 0) return;
       getPersonRows().forEach((otherCard) => {
         if (otherCard === card) return;
@@ -1382,12 +1454,12 @@
       const owingField = person.row.querySelector(".person-owing");
       const prefix = owingField.parentElement.querySelector(".currency-symbol");
       if (person.netCents < 0) {
-        prefix.textContent = "-$";
+        prefix.textContent = "-" + symbol();
         prefix.style.color = "#667eea";
         owingField.classList.add("negative");
         owingField.value = formatNumber(Math.abs(person.netCents) / 100);
       } else {
-        prefix.textContent = "$";
+        prefix.textContent = symbol();
         prefix.style.color = "";
         owingField.classList.remove("negative");
         owingField.value = formatNumber(person.netCents / 100);
@@ -1617,9 +1689,9 @@
       const label = [store, name, "Qty: " + item.quantity].filter(Boolean).join(" - ");
       const lineCents = toCents(itemTotal(item)) + itemTaxCents(item);
       totalCents += lineCents;
-      rows.push([label, "$" + formatNumber(lineCents / 100)]);
+      rows.push([label, symbol() + formatNumber(lineCents / 100)]);
     });
-    rows.push(["Items total (including tax)", "$" + formatNumber(totalCents / 100)]);
+    rows.push(["Items total (including tax)", symbol() + formatNumber(totalCents / 100)]);
     return rows.map((row) => row.join("\t")).join("\n");
   }
 
@@ -1891,6 +1963,23 @@
     input.value = "";
     if (file) chooseFile(file);
   }
+  $("settingsButton").addEventListener("click", openSettings);
+  $("closeSettingsButton").addEventListener("click", closeSettings);
+  $("doneSettingsButton").addEventListener("click", () => {
+    if (updateTaxPreference($("taxRateInput").value)) closeSettings();
+  });
+  $("settingsModal").addEventListener("click", (event) => {
+    if (event.target === $("settingsModal")) closeSettings();
+  });
+  $("themeSelect").addEventListener("change", () => {
+    state.theme = $("themeSelect").value === "dark" ? "dark" : "light";
+    applyTheme();
+    savePreferences();
+  });
+  $("currencySelect").addEventListener("change", () => updateCurrencyPreference($("currencySelect").value));
+  $("taxRateInput").addEventListener("input", () => {
+    $("taxRateError").textContent = "";
+  });
   $("cameraButton").addEventListener("click", () => $("cameraInput").click());
   $("chooseButton").addEventListener("click", () => $("fileInput").click());
   $("cameraInput").addEventListener("change", () => handleImageInput($("cameraInput")));
@@ -1916,6 +2005,19 @@
   $("billSubtotalInput").addEventListener("input", handleBillSubtotalInput);
   $("billTotalInput").addEventListener("input", handleBillTotalInput);
   $("customTipInput").addEventListener("input", handleCustomTipInput);
+  $("tipInput").addEventListener("input", () => {
+    if (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null) return;
+    filterNumericInput($("tipInput"));
+    const validation = validateAmount($("tipInput").value, MAX_AMOUNT);
+    if (!validation.valid) return;
+    setInputValue($("customTipInput"), $("tipInput").value);
+    handleCustomTipInput();
+  });
+  $("tipInput").addEventListener("change", () => {
+    if (parseMoney($("customTipInput").value) > 0 || selectedTipPercent !== null) return;
+    setInputValue($("customTipInput"), $("tipInput").value);
+    handleCustomTipInput();
+  });
   attachCurrencyFormat($("billSubtotalInput"));
   attachCurrencyFormat($("billTotalInput"));
   attachCurrencyFormat($("customTipInput"));
